@@ -1,0 +1,797 @@
+/**
+ * SIMTELE-RISK — Controlador de UI, Gráficos y Persistencia para Semana 2 / 3
+ * Gestiona la ejecución de los 4 módulos en sus 3 escenarios (12 escenarios),
+ * renderiza los dos gráficos interactivos por módulo (Chart.js),
+ * las tablas de iteraciones con criterios de parada,
+ * las dos conclusiones separadas y la persistencia SQLite con prueba de tolerancia.
+ */
+
+import { CasosEstudio, type SimulacionCaso } from "./casos.ts";
+import {
+  type FiltrosHistorial,
+  PersistenciaAPI,
+} from "./persistencia.ts";
+import type { ChartInstance, EscenarioTipo } from "./types.ts";
+
+let chartPrincipal: ChartInstance | null = null;
+let chartErrores: ChartInstance | null = null;
+let simulacionActual: SimulacionCaso | null = null;
+
+function byId<T extends HTMLElement = HTMLElement>(id: string): T | null {
+  return document.getElementById(id) as T | null;
+}
+
+function parseEscenarioFromSelect(raw: string | undefined): EscenarioTipo {
+  const esc = (raw || "NORMAL").toUpperCase();
+  if (esc.includes("MAL")) return "MAL_CONDICIONADO";
+  if (esc.includes("ESTRES")) return "ESTRES";
+  return "NORMAL";
+}
+
+export function inicializarPanelSemana2(): void {
+  const btnEjecutar = byId<HTMLButtonElement>("btn-ejecutar-s2");
+  const btnGuardar = byId<HTMLButtonElement>("btn-guardar-s2");
+  const btnHistorial = byId<HTMLButtonElement>("btn-cargar-historial");
+  const selectCaso = byId<HTMLSelectElement>("select-caso");
+  const selectEscenario = byId<HTMLSelectElement>("select-escenario");
+
+  if (btnEjecutar) {
+    btnEjecutar.addEventListener("click", () => {
+      const casoId = Number(selectCaso ? selectCaso.value : 1);
+      const tipo = (selectEscenario ? selectEscenario.value : "NORMAL") as EscenarioTipo;
+      ejecutarYRenderizar(casoId, tipo);
+    });
+  }
+
+  if (btnGuardar) {
+    btnGuardar.addEventListener("click", async () => {
+      if (!simulacionActual) {
+        alert("Primero ejecuta una simulación antes de guardarla.");
+        return;
+      }
+      btnGuardar.disabled = true;
+      btnGuardar.textContent = "Guardando en SQLite...";
+      try {
+        const resp = await PersistenciaAPI.guardarSimulacion(simulacionActual);
+        const modo = resp.modo === "localStorage"
+          ? "Almacenamiento Local (offline)"
+          : "SQLite (db/simtele.db)";
+        alert(`¡Simulación guardada con éxito!\nID #${resp.simulacion_id} en ${modo}`);
+        await refrescarHistorial();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        alert("Error guardando simulación: " + msg);
+      } finally {
+        btnGuardar.disabled = false;
+        btnGuardar.textContent = "Guardar en Base de Datos";
+      }
+    });
+  }
+
+  if (btnHistorial) {
+    btnHistorial.addEventListener("click", () => {
+      void refrescarHistorial();
+    });
+  }
+
+  const btnFiltrarHistorial = byId<HTMLButtonElement>("btn-filtrar-historial");
+  if (btnFiltrarHistorial) {
+    btnFiltrarHistorial.addEventListener("click", () => {
+      void refrescarHistorial();
+    });
+  }
+
+  const btnImprimir = byId<HTMLButtonElement>("btn-imprimir-s2");
+  if (btnImprimir) {
+    btnImprimir.addEventListener("click", () => window.print());
+  }
+
+  const btnCompararS2 = byId<HTMLButtonElement>("btn-comparar-s2");
+  if (btnCompararS2) {
+    btnCompararS2.addEventListener("click", compararEscenariosS2);
+  }
+
+  conectarBotonesModulos();
+  void refrescarHistorial();
+  ejecutarYRenderizar(1, "NORMAL");
+}
+
+function leerOpcionesS2(): {
+  h?: number;
+  tol?: number;
+  metodosSeleccionados?: string[];
+} {
+  const h = Number(byId<HTMLInputElement>("s2-paso")?.value);
+  const tol = Number(byId<HTMLInputElement>("s2-tol")?.value);
+  const checkboxes = document.querySelectorAll<HTMLInputElement>(
+    '#s2-filtro-metodos input[type="checkbox"]',
+  );
+  const metodosSeleccionados = Array.from(checkboxes)
+    .filter((cb) => cb.checked)
+    .map((cb) => cb.value);
+
+  return {
+    h: Number.isFinite(h) && h > 0 ? h : undefined,
+    tol: Number.isFinite(tol) && tol > 0 ? tol : undefined,
+    metodosSeleccionados: metodosSeleccionados.length > 0 &&
+        metodosSeleccionados.length < checkboxes.length
+      ? metodosSeleccionados
+      : undefined,
+  };
+}
+
+function leerParamsModulo1(): Record<string, number> | null {
+  const x0 = Number(byId<HTMLInputElement>("det-x0")?.value);
+  const v0 = Number(byId<HTMLInputElement>("det-v0")?.value);
+  const tr = Number(byId<HTMLInputElement>("det-tr")?.value);
+  const a0 = Number(byId<HTMLInputElement>("det-a")?.value);
+  const d_disp = Number(byId<HTMLInputElement>("det-disponible")?.value);
+
+  if (
+    ![x0, v0, tr, a0, d_disp].every(Number.isFinite) ||
+    v0 < 0 ||
+    tr < 0 ||
+    a0 <= 0 ||
+    d_disp <= 0
+  ) {
+    return null;
+  }
+  return { x0, v0, tr, a0, d_disp };
+}
+
+function leerParamsModulo2(): Record<string, number> | null {
+  const raw = ["der-d0", "der-alpha", "der-beta", "der-umbral"].map(
+    (id) => byId<HTMLInputElement>(id)?.value ?? "",
+  );
+  if (raw.some((v) => v.trim() === "")) return null;
+  const [D0, alpha, beta, D_umbral] = raw.map(Number);
+  if (
+    ![D0, alpha, beta, D_umbral].every(Number.isFinite) ||
+    D0 < 0 ||
+    alpha < 0 ||
+    beta < 0 ||
+    D_umbral <= 0
+  ) {
+    return null;
+  }
+  return { D0, alpha, beta, D_umbral };
+}
+
+function leerParamsModulo3(): Record<string, number> | null {
+  const raw = [
+    "osc-m",
+    "osc-c",
+    "osc-k",
+    "osc-f0",
+    "osc-w",
+    "osc-x0",
+    "osc-v0",
+  ].map((id) => byId<HTMLInputElement>(id)?.value ?? "");
+  if (raw.some((v) => v.trim() === "")) return null;
+  const [m, c, k, F0, omegaF, x0, v0] = raw.map(Number);
+  if (
+    ![m, c, k, F0, omegaF, x0, v0].every(Number.isFinite) ||
+    m <= 0 ||
+    c < 0 ||
+    k <= 0 ||
+    F0 < 0 ||
+    omegaF < 0
+  ) {
+    return null;
+  }
+  return { m, c, k, F0, omegaF, x0, v0 };
+}
+
+function leerParamsModulo4(): Record<string, number> | null {
+  const nNodosRaw = byId<HTMLInputElement>("sen-nodos")?.value ?? "";
+  const umbralRaw = byId<HTMLInputElement>("sen-umbral")?.value ?? "";
+  if (nNodosRaw.trim() === "" || umbralRaw.trim() === "") return {};
+  const nNodos = Number(nNodosRaw);
+  const umbral = Number(umbralRaw);
+  if (
+    !Number.isInteger(nNodos) ||
+    nNodos < 3 ||
+    nNodos > 25 ||
+    !Number.isFinite(umbral)
+  ) {
+    return null;
+  }
+  return { nNodos, umbral };
+}
+
+function conectarBotonesModulos(): void {
+  const btnMod1 = byId("btn-s2-mod1");
+  if (btnMod1) {
+    btnMod1.addEventListener("click", () => {
+      const tipo = parseEscenarioFromSelect(
+        byId<HTMLSelectElement>("escenario-detencion")?.value,
+      );
+      const customParams = leerParamsModulo1();
+      if (!customParams) {
+        alert("Revisa los parámetros del Módulo 1: v₀ ≥ 0, t_r ≥ 0, a > 0 y d_disponible > 0.");
+        return;
+      }
+      ejecutarYRenderizar(1, tipo, customParams);
+      byId("panel-semana2")?.scrollIntoView({ behavior: "smooth" });
+    });
+  }
+
+  const btnMod2 = byId("btn-s2-mod2");
+  if (btnMod2) {
+    btnMod2.addEventListener("click", () => {
+      const tipo = parseEscenarioFromSelect(
+        byId<HTMLSelectElement>("escenario-deterioro")?.value,
+      );
+      const customParams = leerParamsModulo2();
+      if (!customParams) {
+        alert("Revisa los parámetros del Módulo 2: D₀ ≥ 0, α ≥ 0, β ≥ 0 y D_umbral > 0.");
+        return;
+      }
+      ejecutarYRenderizar(2, tipo, customParams);
+      byId("panel-semana2")?.scrollIntoView({ behavior: "smooth" });
+    });
+  }
+
+  const btnMod3 = byId("btn-s2-mod3");
+  if (btnMod3) {
+    btnMod3.addEventListener("click", () => {
+      const tipo = parseEscenarioFromSelect(
+        byId<HTMLSelectElement>("escenario-oscilaciones")?.value,
+      );
+      const customParams = leerParamsModulo3();
+      if (!customParams) {
+        alert("Revisa los parámetros del Módulo 3: m > 0, c ≥ 0, k > 0, F₀ ≥ 0 y ω ≥ 0.");
+        return;
+      }
+      ejecutarYRenderizar(3, tipo, customParams);
+      byId("panel-semana2")?.scrollIntoView({ behavior: "smooth" });
+    });
+  }
+
+  const btnMod4 = byId("btn-s2-mod4");
+  if (btnMod4) {
+    btnMod4.addEventListener("click", () => {
+      const tipo = parseEscenarioFromSelect(
+        byId<HTMLSelectElement>("escenario-sensores")?.value,
+      );
+      const customParams = leerParamsModulo4();
+      if (!customParams) {
+        alert("Revisa los parámetros del Módulo 4: Nodos N entero entre 3 y 25, y umbral numérico.");
+        return;
+      }
+      ejecutarYRenderizar(4, tipo, customParams);
+      byId("panel-semana2")?.scrollIntoView({ behavior: "smooth" });
+    });
+  }
+}
+
+export function ejecutarYRenderizar(
+  casoId: number,
+  tipo: EscenarioTipo,
+  customParams: Record<string, unknown> = {},
+  customOptions: { h?: number; tol?: number; metodosSeleccionados?: string[] } | null = null,
+): SimulacionCaso {
+  const selCaso = byId<HTMLSelectElement>("select-caso");
+  const selEsc = byId<HTMLSelectElement>("select-escenario");
+  if (selCaso) selCaso.value = String(casoId);
+  if (selEsc) selEsc.value = tipo;
+
+  const opts = customOptions || leerOpcionesS2();
+
+  const mapaCasos: Record<number, () => SimulacionCaso> = {
+    1: () => CasosEstudio.detencionEmergencia(tipo, customParams, opts),
+    2: () => CasosEstudio.deterioroMecanico(tipo, customParams),
+    3: () => CasosEstudio.oscilacionesViento(tipo, customParams),
+    4: () => CasosEstudio.reconstruccionSensores(tipo, customParams),
+  };
+
+  simulacionActual = (mapaCasos[casoId] || mapaCasos[1])();
+
+  const badgeEstado = byId("badge-simulacion-activa");
+  if (badgeEstado) {
+    const nombres = [
+      "",
+      "Detención de emergencia",
+      "Deterioro mecánico",
+      "Oscilaciones por viento",
+      "Reconstrucción de sensores",
+    ];
+    badgeEstado.innerHTML =
+      `<strong>Módulo ${casoId}: ${nombres[casoId]}</strong> · Escenario: <span class="badge ${tipo.toLowerCase()}">${tipo}</span>`;
+  }
+
+  renderizarConclusiones(simulacionActual);
+  renderizarTablas(simulacionActual);
+  renderizarGraficos(simulacionActual);
+
+  return simulacionActual;
+}
+
+function renderizarConclusiones(sim: SimulacionCaso): void {
+  const primerResumen = sim.ejecuciones[0]?.resumen;
+  const interp = primerResumen?.interpretacion;
+  if (!interp) return;
+
+  const elMat = byId("conclusion-matematica");
+  const elProb = byId("conclusion-problema");
+  const elRef = byId("referencia-simulacion");
+
+  if (elMat) elMat.textContent = interp.matematica || "";
+  if (elProb) elProb.textContent = interp.problema || "";
+  if (elRef) elRef.textContent = primerResumen.referencia || "—";
+}
+
+function renderizarTablas(sim: SimulacionCaso): void {
+  const contenedor = byId("contenedor-tablas-s2");
+  if (!contenedor) return;
+
+  contenedor.innerHTML = sim.ejecuciones.map((ej, idx) => {
+    const iteracionesAMostrar = ej.iteraciones
+      ? ej.iteraciones.slice(0, 15)
+      : [];
+    const filas = iteracionesAMostrar.map((it) => `
+      <tr>
+        <td>${it.numero}</td>
+        <td><code class="font-mono text-xs">${JSON.stringify(it.aproximacion)}</code></td>
+        <td>${it.residual !== null && it.residual !== undefined ? Number(it.residual).toExponential(3) : "—"}</td>
+        <td>${it.error_abs !== null && it.error_abs !== undefined ? Number(it.error_abs).toExponential(3) : "—"}</td>
+        <td>${it.error_rel !== null && it.error_rel !== undefined ? (Number(it.error_rel) * 100).toFixed(4) + " %" : "N/A"}</td>
+      </tr>
+    `).join("");
+
+    const tablaRomberg = ej.tabla_romberg as number[][] | undefined;
+    const tablaRombergHTML = Array.isArray(tablaRomberg) && tablaRomberg.length > 0
+      ? `<div class="mt-2.5">
+           <p class="my-1 text-xs"><strong>Tabla triangular de extrapolación de Richardson (Romberg):</strong></p>
+           <div class="overflow-x-auto my-2">
+             <table>
+               <thead>
+                 <tr>
+                   <th>Nivel k</th>
+                   ${tablaRomberg.map((_, j) => `<th>R(k, ${j})</th>`).join("")}
+                 </tr>
+               </thead>
+               <tbody>
+                 ${tablaRomberg.map((fila, k) => `
+                   <tr>
+                     <td>k = ${k} (n=${2 ** k})</td>
+                     ${tablaRomberg.map((_, j) => `<td>${j <= k && fila[j] !== undefined ? Number(fila[j]).toFixed(8) : "—"}</td>`).join("")}
+                   </tr>
+                 `).join("")}
+               </tbody>
+             </table>
+           </div>
+         </div>`
+      : "";
+
+    return `
+      <details ${idx === 0 ? "open" : ""} class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 mb-3">
+        <summary class="cursor-pointer font-bold py-1.5 text-sm text-azul">
+          ${ej.metodo} —
+          <span class="badge ${ej.convergio ? "exito" : "advertencia"}">
+            ${ej.convergio ? "Convergió" : "No convergió"}
+          </span>
+          <small class="ml-2 text-[#64748b] font-normal">(Tiempo: ${ej.tiempo_ms.toFixed(2)} ms${ej.tolerancia ? ` | Tol: ${ej.tolerancia}` : ""}${ej.paso ? ` | Paso h: ${ej.paso}` : ""})</small>
+        </summary>
+        <p class="my-1 text-xs"><strong>Referencia:</strong> ${ej.resumen?.referencia || "—"}</p>
+        <div class="overflow-x-auto my-2">
+          <table>
+            <thead>
+              <tr>
+                <th>Iter / Paso</th>
+                <th>Aproximación</th>
+                <th>Residual</th>
+                <th>Error Absoluto</th>
+                <th>Error Relativo</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filas.length > 0 ? filas : '<tr><td colspan="5">Sin tabla de iteraciones detallada</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+        ${tablaRombergHTML}
+      </details>
+    `;
+  }).join("");
+}
+
+function renderizarGraficos(sim: SimulacionCaso): void {
+  const canvas1 = byId<HTMLCanvasElement>("grafico-escenario");
+  const canvas2 = byId<HTMLCanvasElement>("grafico-errores");
+  const ChartCtor = window.Chart;
+  if (!canvas1 || !canvas2 || !ChartCtor) return;
+
+  const ctx1 = canvas1.getContext("2d");
+  const ctx2 = canvas2.getContext("2d");
+  if (!ctx1 || !ctx2) return;
+
+  if (chartPrincipal) chartPrincipal.destroy();
+  if (chartErrores) chartErrores.destroy();
+
+  let labels: string[] = [];
+  let datasets1: Array<Record<string, unknown>> = [];
+
+  if (sim.caso_id === 1) {
+    const serie = (sim.graficos.serie_principal || []) as Array<Record<string, number>>;
+    const compRk2 = (sim.graficos.comparacion_rk2 || []) as Array<Record<string, number>>;
+    labels = serie.map((p) => p.t.toFixed(2));
+    datasets1 = [
+      {
+        label: "Posición x(t) RK4 [m]",
+        data: serie.map((p) => p.x_rk4),
+        borderColor: "#2563eb",
+        backgroundColor: "rgba(37, 99, 235, 0.1)",
+        fill: false,
+        tension: 0.1,
+        yAxisID: "y",
+      },
+      {
+        label: "Posición x(t) RK2 [m]",
+        data: compRk2.map((p) => p.x_rk2),
+        borderColor: "#9333ea",
+        borderDash: [3, 3],
+        pointRadius: 0,
+        fill: false,
+        tension: 0.1,
+        yAxisID: "y",
+      },
+      {
+        label: "Velocidad v(t) RK4 [m/s]",
+        data: serie.map((p) => p.v_rk4),
+        borderColor: "#dc2626",
+        borderDash: [5, 4],
+        fill: false,
+        tension: 0.1,
+        yAxisID: "y",
+      },
+      {
+        label: "Aceleración a(t) [m/s²]",
+        data: serie.map((p) => p.a_rk4 ?? 0),
+        borderColor: "#059669",
+        pointRadius: 0,
+        fill: false,
+        stepped: true,
+        yAxisID: "y1",
+      },
+    ];
+  } else if (sim.caso_id === 2) {
+    const curva = (sim.graficos.curva_deterioro || []) as Array<Record<string, number>>;
+    labels = curva.map((p) => String(p.t));
+    datasets1 = [
+      {
+        label: "Deterioro D(t)",
+        data: curva.map((p) => p.D),
+        borderColor: "#d97706",
+        fill: false,
+        tension: 0.2,
+      },
+      {
+        label: `Umbral Crítico (${sim.parametros.D_umbral})`,
+        data: curva.map((p) => p.umbral),
+        borderColor: "#dc2626",
+        borderDash: [6, 4],
+        pointRadius: 0,
+        fill: false,
+      },
+    ];
+  } else if (sim.caso_id === 3) {
+    const rk4 = (sim.graficos.oscilacion_rk4 || []) as Array<Record<string, number>>;
+    const rk2 = (sim.graficos.oscilacion_rk2 || []) as Array<Record<string, number>>;
+    labels = rk4.map((p) => p.t.toFixed(2));
+    datasets1 = [
+      {
+        label: "Desplazamiento x(t) RK4 [m]",
+        data: rk4.map((p) => p.x_rk4),
+        borderColor: "#059669",
+        fill: false,
+        tension: 0.2,
+      },
+      {
+        label: "Desplazamiento x(t) RK2 [m]",
+        data: rk2.map((p) => p.x_rk2),
+        borderColor: "#9333ea",
+        borderDash: [4, 4],
+        fill: false,
+        tension: 0.2,
+      },
+    ];
+  } else {
+    const rec = (sim.graficos.reconstruccion || []) as Array<Record<string, number>>;
+    labels = rec.map((p) => p.t.toFixed(2));
+    datasets1 = [
+      {
+        label: "Señal Real",
+        data: rec.map((p) => p.real),
+        borderColor: "#111827",
+        pointRadius: 0,
+        fill: false,
+      },
+      {
+        label: "Splines Cúbicos",
+        data: rec.map((p) => p.spline),
+        borderColor: "#2563eb",
+        fill: false,
+        tension: 0.1,
+      },
+      {
+        label: "Lagrange",
+        data: rec.map((p) => p.lagrange),
+        borderColor: "#dc2626",
+        borderDash: [5, 4],
+        fill: false,
+      },
+    ];
+  }
+
+  const scales1 = sim.caso_id === 1
+    ? {
+      y: {
+        type: "linear",
+        position: "left",
+        title: { display: true, text: "Posición [m] / Velocidad [m/s]" },
+      },
+      y1: {
+        type: "linear",
+        position: "right",
+        grid: { drawOnChartArea: false },
+        title: { display: true, text: "Aceleración [m/s²]" },
+      },
+    }
+    : undefined;
+
+  chartPrincipal = new ChartCtor(ctx1, {
+    type: "line",
+    data: { labels, datasets: datasets1 },
+    options: {
+      responsive: true,
+      scales: scales1,
+      plugins: {
+        title: {
+          display: true,
+          text: `Gráfico 1: Solución y Escenario (${sim.tipo_escenario})`,
+        },
+      },
+    },
+  });
+
+  const metodosConError = sim.ejecuciones.filter((e) =>
+    Array.isArray(e.iteraciones) &&
+    e.iteraciones.some((it) => it.error_abs !== null && it.error_abs > 0)
+  );
+
+  const colores = [
+    "#2563eb",
+    "#dc2626",
+    "#059669",
+    "#d97706",
+    "#7c3aed",
+    "#0891b2",
+  ];
+
+  if (
+    metodosConError.length > 0 &&
+    metodosConError.some((m) => m.iteraciones.length > 1)
+  ) {
+    const maxLen = Math.min(
+      15,
+      Math.max(...metodosConError.map((m) => m.iteraciones.length)),
+    );
+    const iterLabels = Array.from({ length: maxLen }, (_, i) => `It ${i + 1}`);
+
+    chartErrores = new ChartCtor(ctx2, {
+      type: "line",
+      data: {
+        labels: iterLabels,
+        datasets: metodosConError.map((m, idx) => ({
+          label: `${m.metodo} (Error Abs.)`,
+          data: m.iteraciones.slice(0, maxLen).map((it) => it.error_abs || 1e-16),
+          borderColor: colores[idx % colores.length],
+          fill: false,
+          tension: 0.1,
+        })),
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: {
+            type: "logarithmic",
+            title: { display: true, text: "Error Absoluto (Escala Log)" },
+          },
+        },
+        plugins: {
+          title: {
+            display: true,
+            text: "Gráfico 2: Convergencia de Error por Método",
+          },
+        },
+      },
+    });
+  } else {
+    const barLabels = sim.ejecuciones.map((e) => e.metodo);
+    const barData = sim.ejecuciones.map((e) => {
+      const err = e.metrica_error?.error_max_reconstruccion ||
+        e.metrica_error?.error_abs ||
+        0;
+      return Math.max(Number(err), 1e-15);
+    });
+
+    chartErrores = new ChartCtor(ctx2, {
+      type: "bar",
+      data: {
+        labels: barLabels,
+        datasets: [{
+          label: "Error Absoluto Máximo",
+          data: barData,
+          backgroundColor: colores.slice(0, barLabels.length),
+        }],
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: {
+            type: "logarithmic",
+            title: { display: true, text: "Magnitud del Error (Escala Log)" },
+          },
+        },
+        plugins: {
+          title: {
+            display: true,
+            text: "Gráfico 2: Comparativa de Error entre Métodos",
+          },
+        },
+      },
+    });
+  }
+}
+
+export async function refrescarHistorial(): Promise<void> {
+  const tbody = byId("tbody-historial");
+  if (!tbody) return;
+
+  try {
+    const casoFiltro = byId<HTMLSelectElement>("filtro-hist-caso")?.value || "";
+    const tipoFiltro = byId<HTMLSelectElement>("filtro-hist-tipo")?.value || "";
+    const filtros: FiltrosHistorial = {};
+    if (casoFiltro) filtros.caso_id = casoFiltro;
+    if (tipoFiltro) filtros.tipo = tipoFiltro;
+    const lista = await PersistenciaAPI.listarHistorial(filtros);
+    if (!lista || lista.length === 0) {
+      tbody.innerHTML =
+        `<tr><td colspan="6" class="text-center text-[#64748b]">No hay simulaciones guardadas aún. Ejecuta una y presiona "Guardar en Base de Datos".</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = lista.map((row) => `
+      <tr>
+        <td><strong>#${row.id}</strong></td>
+        <td>${row.caso_nombre || `Módulo ${row.caso_id}`}</td>
+        <td><span class="badge ${(row.escenario_tipo || "").toLowerCase()}">${row.escenario_tipo}</span></td>
+        <td><small>${row.fecha}</small></td>
+        <td><span class="badge ${row.estado === "COMPLETADA" ? "exito" : "advertencia"}">${row.estado}</span></td>
+        <td>
+          <button class="bg-azul2 hover:bg-azul text-white border-0 px-2.5 py-1 rounded text-xs font-bold cursor-pointer" data-relanzar="${row.id}">Recuperar y Verificar</button>
+        </td>
+      </tr>
+    `).join("");
+
+    tbody.querySelectorAll<HTMLButtonElement>("button[data-relanzar]").forEach(
+      (btn) => {
+        btn.addEventListener("click", async () => {
+          const id = Number(btn.dataset.relanzar);
+          try {
+            btn.disabled = true;
+            btn.textContent = "Verificando...";
+            const guardada = await PersistenciaAPI.obtenerSimulacion(id);
+            const recalculada = ejecutarYRenderizar(
+              guardada.caso_id,
+              guardada.escenario_tipo,
+              guardada.parametros || {},
+            );
+
+            const v1 = guardada.ejecuciones?.[0]?.resumen?.valor;
+            const v2 = recalculada.ejecuciones?.[0]?.resumen?.valor;
+            const extractNum = (val: unknown): unknown => {
+              if (Array.isArray(val)) return val[0];
+              if (val && typeof val === "object") {
+                const obj = val as Record<string, unknown>;
+                return obj.error_max ?? obj.x ?? 0;
+              }
+              return val;
+            };
+            const valNum1 = extractNum(v1);
+            const valNum2 = extractNum(v2);
+
+            const check = PersistenciaAPI.verificarCoincidencia(
+              valNum1,
+              valNum2,
+              1e-9,
+            );
+
+            const resultadoMsg =
+              `Prueba Oficial de Reproducibilidad (Simulación #${id}):\n\n` +
+              `• Módulo: ${guardada.caso_nombre}\n` +
+              `• Escenario: ${guardada.escenario_tipo}\n` +
+              `• Valor guardado en SQLite: ${valNum1}\n` +
+              `• Valor recalculado ahora: ${valNum2}\n` +
+              `• Diferencia absoluta: ${check.diferencia.toExponential(4)}\n` +
+              `• Criterio de tolerancia (≤ 1e-9): ${check.coincide ? "CUMPLE (REPRODUCIBLE)" : "NO CUMPLE"}`;
+
+            alert(resultadoMsg);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            alert("Error verificando simulación: " + msg);
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "Recuperar y Verificar";
+          }
+        });
+      },
+    );
+  } catch (err) {
+    console.warn("Error refrescando historial:", err);
+  }
+}
+
+function compararEscenariosS2(): void {
+  const cont = byId("resultado-comparador-s2");
+  if (!cont) return;
+
+  const casoId = Number(byId<HTMLSelectElement>("select-caso")?.value || 1);
+  const escA = (byId<HTMLSelectElement>("comp-escenario-a")?.value || "NORMAL") as EscenarioTipo;
+  const escB = (byId<HTMLSelectElement>("comp-escenario-b")?.value || "ESTRES") as EscenarioTipo;
+
+  const ejecutar = (esc: EscenarioTipo): SimulacionCaso => {
+    if (casoId === 1) return CasosEstudio.detencionEmergencia(esc);
+    if (casoId === 2) return CasosEstudio.deterioroMecanico(esc);
+    if (casoId === 3) return CasosEstudio.oscilacionesViento(esc);
+    return CasosEstudio.reconstruccionSensores(esc);
+  };
+
+  const simA = ejecutar(escA);
+  const simB = ejecutar(escB);
+
+  const filas: Array<[string, string | number, string | number]> = [];
+  if (casoId === 1 && simA.resumen_fisico && simB.resumen_fisico) {
+    const a = simA.resumen_fisico;
+    const b = simB.resumen_fisico;
+    filas.push(
+      ["Velocidad inicial v₀ (m/s)", Number(simA.parametros.v0), Number(simB.parametros.v0)],
+      ["Tiempo de reacción t_r (s)", a.tr.toFixed(2), b.tr.toFixed(2)],
+      ["Tiempo total t_total (s)", a.t_total.toFixed(3), b.t_total.toFixed(3)],
+      ["Distancia de reacción d_r (m)", a.dr.toFixed(2), b.dr.toFixed(2)],
+      ["Distancia de frenado d_f (m)", a.df.toFixed(2), b.df.toFixed(2)],
+      ["Distancia total d_total (m)", a.d_total.toFixed(2), b.d_total.toFixed(2)],
+      ["Distancia disponible (m)", a.d_disp.toFixed(2), b.d_disp.toFixed(2)],
+      ["Margen de seguridad (m)", a.margen.toFixed(2), b.margen.toFixed(2)],
+    );
+  } else {
+    simA.ejecuciones.forEach((ejA, idx) => {
+      const ejB = simB.ejecuciones[idx];
+      const errA = ejA?.metrica_error?.error_abs;
+      const errB = ejB?.metrica_error?.error_abs;
+      filas.push([
+        `${ejA.metodo} (Error Abs.)`,
+        errA !== null && errA !== undefined ? Number(errA).toExponential(3) : "—",
+        errB !== null && errB !== undefined ? Number(errB).toExponential(3) : "—",
+      ]);
+    });
+  }
+
+  cont.innerHTML = `
+    <div class="overflow-x-auto my-2">
+      <table>
+        <thead>
+          <tr>
+            <th>Indicador / Métrica</th>
+            <th>Escenario A (${escA})</th>
+            <th>Escenario B (${escB})</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${filas.map((f) => `<tr><td><strong>${f[0]}</strong></td><td>${f[1]}</td><td>${f[2]}</td></tr>`).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}

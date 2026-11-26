@@ -4,14 +4,37 @@
  * Permite evaluar en puntos ocultos para medir el error de reconstrucción real.
  */
 
-import { Errores } from "./errores.js";
+import { Errores } from "./errores.ts";
+import type { IteracionResultado, MetricaError } from "../types.ts";
+
+export interface InterpolacionOpciones {
+  refsAnaliticas?: number[] | null;
+}
+
+export interface ResultadoInterpolacion {
+  metodo: string;
+  nodos: number;
+  evaluar: (x: number) => number;
+  predicciones: number[];
+  convergio: boolean;
+  iteraciones: IteracionResultado[];
+  metrica_error: MetricaError;
+  tiempo_ms: number;
+  coeficientes?: number[] | { a: number[]; b: number[]; c: number[]; d: number[] };
+  tabla_dd?: number[][];
+}
 
 export const Interpolacion = {
-  lagrange(xs, ys, evalPts = [], { refsAnaliticas = null } = {}) {
+  lagrange(
+    xs: number[],
+    ys: number[],
+    evalPts: number[] = [],
+    { refsAnaliticas = null }: InterpolacionOpciones = {},
+  ): ResultadoInterpolacion {
     const t0 = performance.now();
     const n = xs.length;
 
-    const evaluar = (x) => {
+    const evaluar = (x: number): number => {
       let suma = 0;
       for (let i = 0; i < n; i++) {
         let li = 1;
@@ -28,7 +51,7 @@ export const Interpolacion = {
 
     const predicciones = evalPts.map(evaluar);
 
-    const iteraciones = evalPts.map((t, idx) => {
+    const iteraciones: IteracionResultado[] = evalPts.map((t, idx) => {
       const pred = predicciones[idx];
       const ref = refsAnaliticas ? refsAnaliticas[idx] : null;
       const errAbs = ref !== null ? Errores.errorAbsoluto(pred, ref) : null;
@@ -38,11 +61,13 @@ export const Interpolacion = {
         aproximacion: { t, prediccion: pred, ref },
         residual: errAbs,
         error_abs: errAbs,
-        error_rel: errRel
+        error_rel: errRel,
       };
     });
 
-    const maxErr = refsAnaliticas ? Math.max(...predicciones.map((p, i) => Math.abs(p - refsAnaliticas[i]))) : null;
+    const maxErr = refsAnaliticas
+      ? Math.max(...predicciones.map((p, i) => Math.abs(p - refsAnaliticas[i])))
+      : null;
 
     return {
       metodo: "Lagrange",
@@ -52,28 +77,33 @@ export const Interpolacion = {
       convergio: true,
       iteraciones,
       metrica_error: { error_max_reconstruccion: maxErr, error_abs: maxErr },
-      tiempo_ms: performance.now() - t0
+      tiempo_ms: performance.now() - t0,
     };
   },
 
-  newton(xs, ys, evalPts = [], { refsAnaliticas = null } = {}) {
+  newton(
+    xs: number[],
+    ys: number[],
+    evalPts: number[] = [],
+    { refsAnaliticas = null }: InterpolacionOpciones = {},
+  ): ResultadoInterpolacion {
     const t0 = performance.now();
     const n = xs.length;
 
-    // Tabla de diferencias divididas
-    const dd = Array.from({ length: n }, () => Array(n).fill(0));
+    const dd: number[][] = Array.from({ length: n }, () => Array<number>(n).fill(0));
     for (let i = 0; i < n; i++) dd[i][0] = ys[i];
 
     for (let j = 1; j < n; j++) {
       for (let i = 0; i < n - j; i++) {
         const denom = xs[i + j] - xs[i];
-        dd[i][j] = (dd[i + 1][j - 1] - dd[i][j - 1]) / (Math.abs(denom) < 1e-15 ? 1e-15 : denom);
+        dd[i][j] = (dd[i + 1][j - 1] - dd[i][j - 1]) /
+          (Math.abs(denom) < 1e-15 ? 1e-15 : denom);
       }
     }
 
     const coefs = dd[0];
 
-    const evaluar = (x) => {
+    const evaluar = (x: number): number => {
       let resultado = coefs[n - 1];
       for (let i = n - 2; i >= 0; i--) {
         resultado = coefs[i] + (x - xs[i]) * resultado;
@@ -83,7 +113,7 @@ export const Interpolacion = {
 
     const predicciones = evalPts.map(evaluar);
 
-    const iteraciones = evalPts.map((t, idx) => {
+    const iteraciones: IteracionResultado[] = evalPts.map((t, idx) => {
       const pred = predicciones[idx];
       const ref = refsAnaliticas ? refsAnaliticas[idx] : null;
       const errAbs = ref !== null ? Errores.errorAbsoluto(pred, ref) : null;
@@ -93,11 +123,13 @@ export const Interpolacion = {
         aproximacion: { t, prediccion: pred, ref },
         residual: errAbs,
         error_abs: errAbs,
-        error_rel: errRel
+        error_rel: errRel,
       };
     });
 
-    const maxErr = refsAnaliticas ? Math.max(...predicciones.map((p, i) => Math.abs(p - refsAnaliticas[i]))) : null;
+    const maxErr = refsAnaliticas
+      ? Math.max(...predicciones.map((p, i) => Math.abs(p - refsAnaliticas[i])))
+      : null;
 
     return {
       metodo: "Newton (Diferencias Divididas)",
@@ -109,28 +141,33 @@ export const Interpolacion = {
       convergio: true,
       iteraciones,
       metrica_error: { error_max_reconstruccion: maxErr, error_abs: maxErr },
-      tiempo_ms: performance.now() - t0
+      tiempo_ms: performance.now() - t0,
     };
   },
 
-  splinesCubicos(xs, ys, evalPts = [], { refsAnaliticas = null } = {}) {
+  splinesCubicos(
+    xs: number[],
+    ys: number[],
+    evalPts: number[] = [],
+    { refsAnaliticas = null }: InterpolacionOpciones = {},
+  ): ResultadoInterpolacion {
     const t0 = performance.now();
-    const n = xs.length - 1; // n intervalos, n+1 nodos
+    const n = xs.length - 1;
 
-    const h = [];
+    const h: number[] = [];
     for (let i = 0; i < n; i++) {
       h.push(xs[i + 1] - xs[i]);
     }
 
-    // Resolver sistema tridiagonal para derivadas segundas M_i (condición natural M_0 = M_n = 0)
-    const alpha = Array(n).fill(0);
+    const alpha = Array<number>(n).fill(0);
     for (let i = 1; i < n; i++) {
-      alpha[i] = (3 / h[i]) * (ys[i + 1] - ys[i]) - (3 / h[i - 1]) * (ys[i] - ys[i - 1]);
+      alpha[i] = (3 / h[i]) * (ys[i + 1] - ys[i]) -
+        (3 / h[i - 1]) * (ys[i] - ys[i - 1]);
     }
 
-    const l = Array(n + 1).fill(0);
-    const mu = Array(n + 1).fill(0);
-    const z = Array(n + 1).fill(0);
+    const l = Array<number>(n + 1).fill(0);
+    const mu = Array<number>(n + 1).fill(0);
+    const z = Array<number>(n + 1).fill(0);
 
     l[0] = 1;
     mu[0] = 0;
@@ -145,9 +182,9 @@ export const Interpolacion = {
     l[n] = 1;
     z[n] = 0;
 
-    const c = Array(n + 1).fill(0);
-    const b = Array(n).fill(0);
-    const d = Array(n).fill(0);
+    const c = Array<number>(n + 1).fill(0);
+    const b = Array<number>(n).fill(0);
+    const d = Array<number>(n).fill(0);
     const a = ys.slice(0, n);
 
     c[n] = 0;
@@ -157,8 +194,7 @@ export const Interpolacion = {
       d[j] = (c[j + 1] - c[j]) / (3 * h[j]);
     }
 
-    const evaluar = (x) => {
-      // Localizar intervalo j
+    const evaluar = (x: number): number => {
       let j = 0;
       if (x <= xs[0]) j = 0;
       else if (x >= xs[n]) j = n - 1;
@@ -176,7 +212,7 @@ export const Interpolacion = {
 
     const predicciones = evalPts.map(evaluar);
 
-    const iteraciones = evalPts.map((t, idx) => {
+    const iteraciones: IteracionResultado[] = evalPts.map((t, idx) => {
       const pred = predicciones[idx];
       const ref = refsAnaliticas ? refsAnaliticas[idx] : null;
       const errAbs = ref !== null ? Errores.errorAbsoluto(pred, ref) : null;
@@ -186,11 +222,13 @@ export const Interpolacion = {
         aproximacion: { t, prediccion: pred, ref },
         residual: errAbs,
         error_abs: errAbs,
-        error_rel: errRel
+        error_rel: errRel,
       };
     });
 
-    const maxErr = refsAnaliticas ? Math.max(...predicciones.map((p, i) => Math.abs(p - refsAnaliticas[i]))) : null;
+    const maxErr = refsAnaliticas
+      ? Math.max(...predicciones.map((p, i) => Math.abs(p - refsAnaliticas[i])))
+      : null;
 
     return {
       metodo: "Splines Cúbicos",
@@ -201,7 +239,7 @@ export const Interpolacion = {
       convergio: true,
       iteraciones,
       metrica_error: { error_max_reconstruccion: maxErr, error_abs: maxErr },
-      tiempo_ms: performance.now() - t0
+      tiempo_ms: performance.now() - t0,
     };
-  }
+  },
 };

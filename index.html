@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SIMTELE-RISK | v2 TypeScript + Tailwind</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style type="text/tailwindcss">
+    @theme {
+      --color-azul: #17324d;
+      --color-azul2: #24577b;
+      --color-verde: #24734a;
+      --color-fondo: #f3f5f7;
+      --color-borde: #d8dee5;
+      --color-texto: #202833;
+      --color-gris: #5b6672;
+    }
+
+    @layer base {
+      body {
+        background-color: var(--color-fondo);
+        color: var(--color-texto);
+        font-family: Arial, Helvetica, sans-serif;
+        line-height: 1.55;
+      }
+      label {
+        @apply block text-[13px] font-bold text-[#364452];
+      }
+      input:not([type="checkbox"]), select {
+        @apply block w-full mt-1.5 px-2.5 py-2.5 border border-[#bdc7d0] rounded-[5px] text-sm bg-white text-texto font-normal;
+      }
+      input:disabled {
+        @apply bg-[#f1f3f5] text-[#555];
+      }
+      table {
+        @apply border-collapse w-full text-[13px] bg-white;
+      }
+      th, td {
+        @apply border border-borde p-2.5 text-left align-top;
+      }
+      th {
+        @apply bg-[#eaf0f5] text-azul font-bold;
+      }
+      ul {
+        @apply list-disc pl-5 space-y-1 text-sm;
+      }
+    }
+
+    .oculto {
+      display: none !important;
+    }
+
+    .tarjeta.activa {
+      border: 2px solid var(--color-azul2);
+      background-color: #f5f9fc;
+    }
+
+    .tabla-scroll {
+      max-height: 430px;
+      overflow: auto;
+    }
+    .tabla-scroll thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    .badge {
+      @apply inline-block text-xs px-2 py-0.5 rounded-xl font-bold bg-[#e8edf2] text-azul;
+    }
+    .badge.ok, .badge.exito {
+      @apply bg-[#e3f2ea] text-verde;
+    }
+    .badge.error {
+      @apply bg-[#fbe7e7] text-[#9b2226];
+    }
+    .badge.advertencia {
+      @apply bg-[#fff3cd] text-[#856404];
+    }
+    .badge.normal {
+      @apply bg-[#e0f2fe] text-[#0369a1];
+    }
+    .badge.estres {
+      @apply bg-[#fef3c7] text-[#b45309];
+    }
+    .badge.mal_condicionado {
+      @apply bg-[#fee2e2] text-[#b91c1c];
+    }
+
+    @media print {
+      .no-print, button, select, details.no-print {
+        display: none !important;
+      }
+      body {
+        background: #fff !important;
+      }
+      section {
+        box-shadow: none !important;
+        border: 1px solid #ccc !important;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="m-0 text-base">
+  <header class="bg-azul text-white py-8 border-b-[5px] border-azul2">
+    <div class="w-[min(1120px,92%)] mx-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-[11px] tracking-[1.4px] font-bold text-[#c5d9e8] m-0">PROYECTO FINAL · MÉTODOS NUMÉRICOS · V2 (TYPESCRIPT + TAILWIND)</p>
+        <a href="/" class="text-xs text-[#c5d9e8] hover:text-white underline no-print">Ir a versión v1 (CSS clásico)</a>
+      </div>
+      <h1 class="text-[32px] sm:text-[38px] tracking-wide font-bold my-1">SIMTELE-RISK</h1>
+      <p class="text-lg m-0 mb-3">Sistema de simulación y análisis numérico de riesgos en transporte por cable</p>
+      <p class="text-[13px] text-[#e2eaf0] m-0">Modelo educativo con datos sintéticos. No está conectado a equipos reales de Mi Teleférico.</p>
+    </div>
+  </header>
+
+  <main class="w-[min(1120px,92%)] mx-auto">
+    <section class="bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)]" id="inicio">
+      <h2 class="text-[23px] font-bold text-azul mb-3">Integrantes</h2>
+      <ol class="list-decimal pl-5 m-0 columns-1 sm:columns-2 gap-6">
+        <li>Choque Sillo Ronald</li>
+        <li>Limachi Mamani Ronal</li>
+        <li>Quispe Chino Jose Luis</li>
+        <li>Velasquez Gonzales Juan Pablo</li>
+      </ol>
+      <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] mt-3 mb-0">
+        <strong>Entrega Final (Semana 3):</strong> Validación completa de los 4 módulos en 3 escenarios (12 ejecuciones), comparación de métodos con teoría de errores transversal, dos gráficos por módulo, conclusiones diferenciadas (numérica y aplicada), conclusión integradora global y persistencia relacional en SQLite con reproducibilidad verificada (≤ 10⁻⁹).
+      </p>
+    </section>
+
+    <!-- ============================ PANEL SEMANA 2 / 3 ============================ -->
+    <section class="bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)]" id="panel-semana2">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-3.5">
+        <div>
+          <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">SEMANA 3 · VALIDACIÓN, CONCLUSIONES Y DEFENSA</p>
+          <h2 class="text-[23px] font-bold text-azul m-0">Consola Numérica y Gráficos Interactivos</h2>
+        </div>
+        <div id="badge-simulacion-activa" class="text-xs border border-[#b8c8d5] text-azul2 rounded-full px-3 py-1"></div>
+      </div>
+      <p class="my-2">Simulador integral de los cuatro casos de estudio con todas las familias numéricas implementadas, cálculo transversal de errores (sin división por cero), dos gráficos interactivos por módulo y persistencia en SQLite.</p>
+
+      <div class="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto_auto_auto] gap-2.5 items-end my-4">
+        <label>Módulo / Caso de estudio
+          <select id="select-caso">
+            <option value="1">1. Detención de emergencia (EDO + Integración + Raíces)</option>
+            <option value="2">2. Deterioro mecánico (Raíces + Sistemas SPD GC)</option>
+            <option value="3">3. Oscilaciones por viento (EDO RK2/RK4 + Integración)</option>
+            <option value="4">4. Reconstrucción de sensores (Lagrange + Newton + Splines Cúbicos)</option>
+          </select>
+        </label>
+        <label>Escenario
+          <select id="select-escenario">
+            <option value="NORMAL">NORMAL (Referencia analítica nominal)</option>
+            <option value="ESTRES">ESTRÉS (Alta exigencia / Perturbación)</option>
+            <option value="MAL_CONDICIONADO">MAL CONDICIONADO (Sensibilidad / Runge / Stiff)</option>
+          </select>
+        </label>
+        <button class="bg-azul2 hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-ejecutar-s2">Ejecutar Simulación</button>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-guardar-s2">Guardar en Base de Datos</button>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-imprimir-s2">Exportar / Imprimir Informe</button>
+      </div>
+
+      <details class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 my-2.5 no-print">
+        <summary class="cursor-pointer font-bold text-sm text-azul">Opciones numéricas (paso h, tolerancia y selección de métodos)</summary>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mt-2.5">
+          <label>Paso h (EDO)<input id="s2-paso" type="number" value="0.1" min="0.001" step="any"></label>
+          <label>Tolerancia (Raíces / Romberg)<input id="s2-tol" type="number" value="0.0000001" min="1e-12" step="any"></label>
+        </div>
+        <div id="s2-filtro-metodos" class="flex flex-wrap gap-3 mt-3 text-[13px]">
+          <label class="flex items-center gap-1.5 font-normal cursor-pointer"><input type="checkbox" value="Runge-Kutta 2º Orden (Heun)" checked class="w-auto m-0"> RK2 (Heun)</label>
+          <label class="flex items-center gap-1.5 font-normal cursor-pointer"><input type="checkbox" value="Runge-Kutta 4º Orden Clásico" checked class="w-auto m-0"> RK4</label>
+          <label class="flex items-center gap-1.5 font-normal cursor-pointer"><input type="checkbox" value="Bisección" checked class="w-auto m-0"> Bisección</label>
+          <label class="flex items-center gap-1.5 font-normal cursor-pointer"><input type="checkbox" value="Newton-Raphson" checked class="w-auto m-0"> Newton-Raphson</label>
+          <label class="flex items-center gap-1.5 font-normal cursor-pointer"><input type="checkbox" value="Secante" checked class="w-auto m-0"> Secante</label>
+          <label class="flex items-center gap-1.5 font-normal cursor-pointer"><input type="checkbox" value="Trapecio Compuesto" checked class="w-auto m-0"> Trapecio</label>
+          <label class="flex items-center gap-1.5 font-normal cursor-pointer"><input type="checkbox" value="Simpson 1/3 Compuesto" checked class="w-auto m-0"> Simpson 1/3</label>
+          <label class="flex items-center gap-1.5 font-normal cursor-pointer"><input type="checkbox" value="Romberg" checked class="w-auto m-0"> Romberg</label>
+        </div>
+      </details>
+
+      <!-- Dos conclusiones claramente diferenciadas -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-4">
+        <div class="bg-[#fbfcfd] border border-borde border-l-4 border-l-azul2 rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-1.5">Conclusión Matemática y Numérica</h4>
+          <p id="conclusion-matematica" class="text-sm m-0"></p>
+        </div>
+        <div class="bg-[#fbfcfd] border border-borde border-l-4 border-l-verde rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-1.5">Conclusión sobre el Problema Aplicado</h4>
+          <p id="conclusion-problema" class="text-sm m-0"></p>
+        </div>
+      </div>
+      <p class="my-2 text-xs"><strong>Referencia analítica / numérica:</strong> <span id="referencia-simulacion">—</span></p>
+
+      <!-- Conclusión Integradora Global (Semana 3) -->
+      <div class="bg-[#fbfcfd] border border-borde border-l-4 border-l-[#7c3aed] rounded-md p-3.5 my-3" id="panel-conclusion-global">
+        <h4 class="font-bold text-azul mt-0 mb-1.5">Conclusión Integradora Global y Limitaciones del Sistema</h4>
+        <p id="conclusion-global-texto" class="text-sm m-0 mb-1.5">
+          <strong>Síntesis transversal:</strong> La integración de los cuatro módulos demuestra que la elección del método numérico determina la confiabilidad de la evaluación de riesgos en transporte por cable: métodos de alto orden y estabilidad estructural (<strong>RK4 clásico</strong> en EDO rígidas, <strong>Romberg / Simpson 1/3</strong> en cuadratura, <strong>Splines Cúbicos Naturales</strong> frente al Fenómeno de Runge, y <strong>Bisección / Newton-Raphson con guardas de derivada</strong> en raíces) evitan fallos artificiales y amplificación de errores. Operativamente, la combinación de distancia de detención en dos etapas, umbral de desgaste preventivo, respuesta resonante ante ráfagas de viento y reconstrucción robusta de telemetría permite anticipar márgenes de seguridad de forma reproducible (error ≤ 10⁻⁹ desde SQLite).
+        </p>
+        <p class="text-[13px] text-[#475569] m-0">
+          <strong>Limitaciones académicas:</strong> Todos los escenarios operan con datos sintéticos y parámetros supuestos; los modelos son unidimensionales o desacoplados y el sistema es estrictamente educativo, sin conexión ni control sobre equipos reales de Mi Teleférico.
+        </p>
+      </div>
+
+      <!-- Dos gráficos obligatorios por módulo -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-4">
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <canvas id="grafico-escenario" class="max-h-[320px]"></canvas>
+        </div>
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <canvas id="grafico-errores" class="max-h-[320px]"></canvas>
+        </div>
+      </div>
+
+      <!-- Tablas de iteraciones por método -->
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Tablas de Iteraciones, Residuales y Errores por Método</h3>
+      <div id="contenedor-tablas-s2"></div>
+
+      <!-- Comparador lado a lado S2 (RF08) -->
+      <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 mt-4" id="comparador-s2">
+        <h4 class="font-bold text-azul mt-0 mb-2">Comparador de Escenarios S2 (Lado a Lado)</h4>
+        <div class="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2.5 items-end">
+          <label>Escenario A
+            <select id="comp-escenario-a">
+              <option value="NORMAL" selected>NORMAL</option>
+              <option value="ESTRES">ESTRÉS</option>
+              <option value="MAL_CONDICIONADO">MAL CONDICIONADO</option>
+            </select>
+          </label>
+          <label>Escenario B
+            <select id="comp-escenario-b">
+              <option value="NORMAL">NORMAL</option>
+              <option value="ESTRES" selected>ESTRÉS</option>
+              <option value="MAL_CONDICIONADO">MAL CONDICIONADO</option>
+            </select>
+          </label>
+          <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-comparar-s2">Comparar Escenarios</button>
+        </div>
+        <div id="resultado-comparador-s2" class="mt-3"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mt-6 mb-3.5">
+        <div>
+          <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">PANEL PRINCIPAL</p>
+          <h2 class="text-[23px] font-bold text-azul m-0">Cuatro casos de estudio</h2>
+        </div>
+        <span class="text-xs border border-[#b8c8d5] text-azul2 rounded-full px-2.5 py-1 whitespace-nowrap">Semana 3 · Cobertura 4 × 3</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <button class="tarjeta activa bg-white border border-borde rounded-lg p-4 text-left cursor-pointer text-texto min-h-[125px] hover:border-2 hover:border-azul2 hover:bg-[#f5f9fc]" data-modulo="detencion">
+          <span class="text-xs text-azul2 font-bold block mb-2.5">01</span>
+          <strong class="block">Detención de emergencia</strong>
+          <small class="block text-gris mt-1.5">EDO (RK2/RK4), Integración y Raíces</small>
+        </button>
+        <button class="tarjeta bg-white border border-borde rounded-lg p-4 text-left cursor-pointer text-texto min-h-[125px] hover:border-2 hover:border-azul2 hover:bg-[#f5f9fc]" data-modulo="deterioro">
+          <span class="text-xs text-azul2 font-bold block mb-2.5">02</span>
+          <strong class="block">Deterioro mecánico</strong>
+          <small class="block text-gris mt-1.5">Raíces, Sistemas SPD y Mantenimiento</small>
+        </button>
+        <button class="tarjeta bg-white border border-borde rounded-lg p-4 text-left cursor-pointer text-texto min-h-[125px] hover:border-2 hover:border-azul2 hover:bg-[#f5f9fc]" data-modulo="oscilaciones">
+          <span class="text-xs text-azul2 font-bold block mb-2.5">03</span>
+          <strong class="block">Oscilaciones por viento</strong>
+          <small class="block text-gris mt-1.5">EDO (RK2/RK4), Resonancia e Integración</small>
+        </button>
+        <button class="tarjeta bg-white border border-borde rounded-lg p-4 text-left cursor-pointer text-texto min-h-[125px] hover:border-2 hover:border-azul2 hover:bg-[#f5f9fc]" data-modulo="sensores">
+          <span class="text-xs text-azul2 font-bold block mb-2.5">04</span>
+          <strong class="block">Reconstrucción de sensores</strong>
+          <small class="block text-gris mt-1.5">Lagrange, Newton, Splines y Runge</small>
+        </button>
+      </div>
+    </section>
+
+    <!-- ============================ MÓDULO 1 ============================ -->
+    <section class="modulo bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)] scroll-mt-4" id="modulo-detencion">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-3.5">
+        <div>
+          <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">MÓDULO 1</p>
+          <h2 class="text-[23px] font-bold text-azul m-0">Detención de emergencia de cabinas</h2>
+        </div>
+        <span class="text-xs border border-[#b8c8d5] text-azul2 rounded-full px-2.5 py-1 whitespace-nowrap">Modelo + referencia analítica</span>
+      </div>
+      <p class="my-2"><strong>Pregunta del caso:</strong> ¿cómo varían el tiempo y la distancia de detención frente a cambios de velocidad, tiempo de reacción y frenado, y si la distancia disponible alcanza?</p>
+
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">dx/dt = v &nbsp;&nbsp; dv/dt = −a &nbsp;&nbsp; (fase de frenado, a constante)</div>
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">t_f = v₀/a &nbsp;&nbsp; t_total = t_r + t_f &nbsp;&nbsp; d_r = v₀t_r &nbsp;&nbsp; d_f = v₀²/(2a) &nbsp;&nbsp; d_total = d_r + d_f</div>
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">x_final = x₀ + d_total &nbsp;&nbsp; margen = d_disponible − d_total</div>
+
+      <label class="max-w-[340px] mt-3">Escenario
+        <select id="escenario-detencion">
+          <option value="normal">NORMAL</option>
+          <option value="estres">ESTRÉS</option>
+          <option value="mal">MAL CONDICIONADO</option>
+          <option value="personalizado">PERSONALIZADO</option>
+        </select>
+      </label>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-4">
+        <label>Posición inicial x₀ (m)<input id="det-x0" type="number" value="0" step="any"></label>
+        <label>Velocidad inicial v₀ (m/s)<input id="det-v0" type="number" value="10" min="0" step="any"></label>
+        <label>Tiempo de reacción t_r (s)<input id="det-tr" type="number" value="1" min="0" step="any"></label>
+        <label>Desaceleración a (m/s²)<input id="det-a" type="number" value="1.5" min="0.000001" step="any"></label>
+        <label>Distancia disponible d_disponible (m)<input id="det-disponible" type="number" value="80" min="0.000001" step="any"></label>
+      </div>
+      <div class="flex flex-wrap gap-2.5 items-center my-2">
+        <button class="bg-azul2 hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="calcular-detencion">Ejecutar escenario S1</button>
+        <button class="bg-[#0284c7] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-s2-mod1">⚡ Simulación S2 (EDO RK2/RK4 + Integración + Raíces)</button>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="restablecer-ejemplo-detencion">Restablecer ejemplo (5, 1, 1, 20)</button>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="comparar-detencion">Comparar NORMAL / ESTRÉS / MAL</button>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="impacto-detencion">Analizar impacto (+20% v₀, 2× t_r, -30% a)</button>
+      </div>
+      <div class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words" id="resultado-detencion">Introduce los parámetros y ejecuta el escenario.</div>
+      <div id="comparacion-detencion"></div>
+      <div id="resultado-impacto-detencion"></div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Ficha del modelo</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-2">Variables y unidades</h4>
+          <div class="overflow-x-auto my-2"><table>
+            <thead><tr><th>Variable</th><th>Unidad</th><th>Significado</th></tr></thead>
+            <tbody>
+              <tr><td>x₀</td><td>m</td><td>Posición inicial de la cabina.</td></tr>
+              <tr><td>v₀</td><td>m/s</td><td>Velocidad al iniciar la reacción.</td></tr>
+              <tr><td>t_r</td><td>s</td><td>Tiempo de reacción antes del frenado.</td></tr>
+              <tr><td>a</td><td>m/s²</td><td>Desaceleración constante durante el frenado.</td></tr>
+              <tr><td>d_disponible</td><td>m</td><td>Distancia hasta el obstáculo o límite de vía.</td></tr>
+              <tr><td>t_f, t_total</td><td>s</td><td>Tiempo de frenado y tiempo total.</td></tr>
+              <tr><td>d_r, d_f, d_total</td><td>m</td><td>Distancia de reacción, frenado y total.</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-2">Hipótesis y alcance</h4>
+          <ul>
+            <li>Movimiento rectilíneo y cabina idealizada; no se modelan curvas ni pendientes.</li>
+            <li>Durante <em>t_r</em> la velocidad permanece constante; durante el frenado <em>a</em> es constante.</li>
+            <li>Frenado ideal, sin retardo hidráulico ni pérdida de adherencia; la masa no interviene con <em>a</em> constante.</li>
+            <li>La comparación con desaceleración variable es una ampliación analítica para estudiar sensibilidad, no una especificación real.</li>
+            <li>Alcance: datos sintéticos para práctica académica; no describe fallas verificadas de Mi Teleférico.</li>
+          </ul>
+          <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] mt-3 mb-0"><strong>Fuente de parámetros:</strong> valores supuestos y declarados como sintéticos; se justifican por el rango didáctico del caso.</p>
+        </div>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Relación modelo–método</h3>
+      <div class="overflow-x-auto my-3"><table>
+        <thead><tr><th>Método</th><th>Uso en el caso</th><th>Semana</th></tr></thead>
+        <tbody>
+          <tr><td>Referencia analítica</td><td><em>t_f</em>, <em>d_f</em>, <em>d_total</em> y posición final con <em>a</em> constante; incluye <em>t_r</em>.</td><td>S1</td></tr>
+          <tr><td>Desaceleración variable (ampliación)</td><td>Modelo <em>a(v)=a₀−kv</em> para el subexperimento MAL CONDICIONADO y su sensibilidad.</td><td>S1</td></tr>
+          <tr><td>EDO: RK2 y RK4</td><td>Integración de <em>dx/dt=v</em>, <em>dv/dt=−a(v,t)</em> y comparación con la referencia.</td><td>S2</td></tr>
+          <tr><td>Integración: trapecio, Simpson 1/3 y Romberg</td><td>Integración de <em>v(t)</em> para obtener distancia y comparar errores.</td><td>S2</td></tr>
+          <tr><td>Raíces: bisección, Newton-Raphson y secante</td><td>Instante en que <em>v(t)=0</em> cuando exista formulación continua adecuada.</td><td>S2</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Escenarios definidos</h3>
+      <div class="overflow-x-auto my-3"><table>
+        <thead><tr><th>Escenario</th><th>Parámetros</th><th>Propósito</th></tr></thead>
+        <tbody>
+          <tr><td>NORMAL</td><td>v₀=10 m/s; a=1.5 m/s²; t_r=1.0 s; d_disponible=80 m</td><td>Condición nominal.</td></tr>
+          <tr><td>ESTRÉS</td><td>v₀=14 m/s; a=1.0 m/s²; t_r=1.5 s; d_disponible=120 m</td><td>Mayor velocidad, más reacción y menor frenado.</td></tr>
+          <tr><td>MAL CONDICIONADO</td><td>Modelo variable: a₀=1.5 m/s²; k=0.14 s⁻¹; v₀=10.7 m/s; v_crit=a₀/k≈10.714 m/s; t_r=1.0 s; d_disponible=500 m</td><td>Raíz casi singular: <em>v₀</em> se acerca a <em>v_crit</em> y el tiempo de detención se vuelve muy sensible. Es un subexperimento numérico, no un riesgo físico adicional.</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="border border-borde border-l-4 border-l-[#b5651d] bg-[#fff8f0] rounded-md p-3.5 my-3">
+        <h4 class="font-bold text-azul mt-0 mb-2">Subexperimento MAL CONDICIONADO — desaceleración variable</h4>
+        <p class="my-2 text-sm">Se usa <em>dv/dt = −(a₀ − k v)</em>, con <em>a₀,k&gt;0</em> y <em>v₀&lt;a₀/k</em>. La solución analítica es:</p>
+        <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">v(t)=a₀/k + (v₀−a₀/k)e^{kt}; &nbsp; t_f=(1/k)ln[(a₀/k)/(a₀/k−v₀)]; &nbsp; d_f=(a₀/k)t_f − v₀/k</div>
+        <p class="my-2 text-sm">Cuando <em>v₀ → a₀/k</em>, el denominador <em>a₀−kv₀ → 0</em> y <em>∂t_f/∂v₀ = 1/(a₀−kv₀)</em> crece sin límite. Esto demuestra que el tiempo de detención se vuelve extremadamente sensible a <em>v₀</em> cuando <em>v₀</em> se aproxima a <em>a₀/k</em>.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-4">
+          <label>a₀ (m/s²)<input id="mal-a0" type="number" value="1.5" min="0.000001" step="any"></label>
+          <label>k (s⁻¹)<input id="mal-k" type="number" value="0.14" min="0.000001" step="any"></label>
+          <label>v₀ (m/s)<input id="mal-v0" type="number" value="10.7" min="0" step="any"></label>
+          <label>t_r (s)<input id="mal-tr" type="number" value="1" min="0" step="any"></label>
+          <label>d_disponible (m)<input id="mal-disponible" type="number" value="500" min="0.000001" step="any"></label>
+        </div>
+        <button class="bg-azul2 hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="calcular-mal-detencion">Calcular subexperimento</button>
+        <div class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words" id="resultado-mal-detencion">Ejecuta el subexperimento para ver la sensibilidad cerca de la singularidad.</div>
+      </div>
+
+      <section class="oculto border border-borde border-l-4 border-l-azul2 bg-[#fcfdff] rounded-lg p-5 my-4" id="modulo-1-resultados">
+        <h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Resultados del módulo 1</h3>
+        <div id="modulo-1-resultados-contenido"></div>
+      </section>
+      <section class="oculto border border-borde border-l-4 border-l-azul2 bg-[#fcfdff] rounded-lg p-5 my-4" id="modulo-1-interpretacion">
+        <h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Interpretación del módulo 1</h3>
+        <div id="modulo-1-interpretacion-contenido"></div>
+      </section>
+    </section>
+
+    <!-- ============================ MÓDULO 2 ============================ -->
+    <section class="modulo oculto bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)] scroll-mt-4" id="modulo-deterioro">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-3.5">
+        <div>
+          <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">MÓDULO 2</p>
+          <h2 class="text-[23px] font-bold text-azul m-0">Deterioro mecánico y mantenimiento</h2>
+        </div>
+        <span class="text-xs border border-[#b8c8d5] text-azul2 rounded-full px-2.5 py-1 whitespace-nowrap">Tres escenarios ejecutables</span>
+      </div>
+      <p class="my-2"><strong>Pregunta del caso:</strong> ¿cuándo alcanzaría un indicador hipotético de deterioro un umbral de inspección y cómo cambia la estimación con la incertidumbre de los parámetros y con un mantenimiento retrasado?</p>
+
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">D(t) = D₀ + αt + βt² &nbsp;&nbsp; D(t) − D_umbral = 0</div>
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">t* = [−α + √(α² − 4β(D₀ − D_umbral))]/(2β) &nbsp;&nbsp; (β&gt;0; se elige la raíz positiva físicamente admisible)</div>
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">D′(t*) = α + 2βt* &nbsp;&nbsp; 1/|D′(t*)| = condición absoluta de la raíz &nbsp;&nbsp; S_p = (p/t*)·(∂t*/∂p)</div>
+
+      <div class="flex flex-wrap items-end gap-3 mt-3">
+        <label class="w-full max-w-[340px]">Escenario
+          <select id="escenario-deterioro">
+            <option value="normal">NORMAL</option>
+            <option value="estres">ESTRÉS</option>
+            <option value="mal">MAL CONDICIONADO</option>
+            <option value="personalizado">PERSONALIZADO</option>
+          </select>
+        </label>
+        <span class="text-xs border border-[#b8c8d5] text-azul2 rounded-full px-2.5 py-1 whitespace-nowrap mb-1" id="estado-escenario-deterioro">Parámetros del escenario NORMAL</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-4">
+        <label>D₀ (índice)<input id="der-d0" type="number" min="0" step="any"></label>
+        <label>α (índice/día)<input id="der-alpha" type="number" min="0" step="any"></label>
+        <label>β (índice/día²)<input id="der-beta" type="number" min="0" step="any"></label>
+        <label>Umbral D_umbral (índice)<input id="der-umbral" type="number" min="0" step="any"></label>
+      </div>
+      <div class="flex flex-wrap gap-2.5 items-center my-2">
+        <button class="bg-azul2 hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="calcular-deterioro">Ejecutar escenario S1</button>
+        <button class="bg-[#0284c7] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-s2-mod2">⚡ Simulación S2 (Raíces + Sistemas SPD GC)</button>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="analizar-sensibilidad">Analizar sensibilidad</button>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="comparar-deterioro">Comparar los tres escenarios</button>
+      </div>
+      <div class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words" id="resultado-deterioro">Selecciona un escenario y ejecútalo.</div>
+      <div class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words" id="resultado-sensibilidad">Presiona «Analizar sensibilidad» para estimar derivadas, elasticidades y condición de la raíz.</div>
+      <div id="comparacion-deterioro"></div>
+
+      <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 my-3">
+        <h4 class="font-bold text-azul mt-0 mb-2">Mantenimiento retrasado (modelo analítico)</h4>
+        <p class="my-2 text-sm">Se evalúa un mantenimiento en el instante <em>t_m</em> que reduce el indicador en <em>r</em> unidades. Después del mantenimiento se conservan α y β y se vuelve a resolver el umbral.</p>
+        <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">D_antes = D₀ + αt_m + βt_m² &nbsp;&nbsp; D_después = D_antes − r &nbsp;&nbsp; t_total = t_m + s, donde D_después + αs + βs² = D_umbral</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-4">
+          <label>Instante de mantenimiento t_m (días)<input id="der-tm" type="number" value="10" min="0" step="any"></label>
+          <label>Reducción r (índice)<input id="der-reduccion" type="number" value="0.05" min="0" step="any"></label>
+        </div>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="calcular-mantenimiento">Evaluar mantenimiento</button>
+        <div class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words" id="resultado-mantenimiento">Introduce el instante y la reducción para comparar con el caso sin mantenimiento.</div>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Ficha del modelo</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-2">Variables y unidades</h4>
+          <div class="overflow-x-auto my-2"><table>
+            <thead><tr><th>Variable</th><th>Unidad</th><th>Significado</th></tr></thead>
+            <tbody>
+              <tr><td>t</td><td>día</td><td>Tiempo de operación.</td></tr>
+              <tr><td>D(t)</td><td>índice adimensional</td><td>Indicador hipotético de deterioro.</td></tr>
+              <tr><td>D₀</td><td>índice</td><td>Valor inicial del indicador.</td></tr>
+              <tr><td>α</td><td>índice/día</td><td>Tasa lineal inicial de deterioro.</td></tr>
+              <tr><td>β</td><td>índice/día²</td><td>Curvatura o aceleración del deterioro.</td></tr>
+              <tr><td>D_umbral</td><td>índice</td><td>Umbral que dispara la inspección.</td></tr>
+              <tr><td>t*</td><td>día</td><td>Instante estimado de cruce del umbral.</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-2">Hipótesis y alcance</h4>
+          <ul>
+            <li>Modelo cuadrático con α≥0 y β≥0; los coeficientes son constantes en el intervalo simulado.</li>
+            <li>El indicador es adimensional y el umbral es una política de inspección, no una falla instantánea.</li>
+            <li>La raíz físicamente admisible es la menor raíz no negativa; si no existe, el modelo no predice el cruce.</li>
+            <li>El mantenimiento se modela como una reducción instantánea <em>r</em> en <em>t_m</em>, conservando la tendencia posterior; no se modelan reparaciones parciales ni cambios de α, β.</li>
+            <li>Alcance: datos sintéticos; el resultado no es una predicción de falla real.</li>
+          </ul>
+          <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] mt-3 mb-0"><strong>Fuente de parámetros:</strong> valores supuestos con fines didácticos; no provienen de registros de Mi Teleférico.</p>
+        </div>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Relación modelo–método</h3>
+      <div class="overflow-x-auto my-3"><table>
+        <thead><tr><th>Método</th><th>Uso en el caso</th><th>Semana</th></tr></thead>
+        <tbody>
+          <tr><td>Referencia analítica</td><td>Fórmula cuadrática y selección de la raíz positiva; residual y derivada <em>D′(t*)</em>.</td><td>S1</td></tr>
+          <tr><td>Raíces: bisección, Newton-Raphson y secante</td><td>Resolver <em>D(t)−D_umbral=0</em> y comparar iteraciones, error y residual.</td><td>S2</td></tr>
+          <tr><td>Sistemas lineales: Jacobi, Gauss-Seidel, LU y CG</td><td>Calibración de coeficientes de un modelo de ajuste con matriz SPD; prueba de los solvers en la sección transversal.</td><td>S1 (prueba) / S2 (calibración)</td></tr>
+          <tr><td>Integración numérica</td><td>Integración opcional de la tasa de deterioro para acumular el indicador.</td><td>S2</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Escenarios definidos</h3>
+      <div class="overflow-x-auto my-3"><table>
+        <thead><tr><th>Escenario</th><th>D₀</th><th>α</th><th>β</th><th>Umbral</th><th>Propósito</th></tr></thead>
+        <tbody>
+          <tr><td>NORMAL</td><td>0.10</td><td>0.02</td><td>0.001</td><td>0.50</td><td>Condición nominal.</td></tr>
+          <tr><td>ESTRÉS</td><td>0.15</td><td>0.03</td><td>0.0015</td><td>0.50</td><td>Deterioro más rápido; el umbral se alcanza antes.</td></tr>
+          <tr><td>MAL CONDICIONADO</td><td>0.499</td><td>0.0001</td><td>0.000001</td><td>0.50</td><td>Derivada <em>D′(t*)</em> muy pequeña: sensibilidad absoluta alta; no es un fallo de convergencia ni un riesgo físico adicional.</td></tr>
+        </tbody>
+      </table></div>
+
+      <section class="oculto border border-borde border-l-4 border-l-azul2 bg-[#fcfdff] rounded-lg p-5 my-4" id="modulo-2-resultados">
+        <h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Resultados del módulo 2</h3>
+        <div id="modulo-2-resultados-contenido"></div>
+      </section>
+      <section class="oculto border border-borde border-l-4 border-l-azul2 bg-[#fcfdff] rounded-lg p-5 my-4" id="modulo-2-interpretacion">
+        <h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Interpretación del módulo 2</h3>
+        <div id="modulo-2-interpretacion-contenido"></div>
+      </section>
+    </section>
+
+    <!-- ============================ MÓDULO 3 ============================ -->
+    <section class="modulo oculto bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)] scroll-mt-4" id="modulo-oscilaciones">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-3.5">
+        <div>
+          <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">MÓDULO 3</p>
+          <h2 class="text-[23px] font-bold text-azul m-0">Oscilaciones por viento</h2>
+        </div>
+        <span class="text-xs border border-[#b8c8d5] text-azul2 rounded-full px-2.5 py-1 whitespace-nowrap">Modelo + referencia analítica</span>
+      </div>
+      <p class="my-2"><strong>Pregunta del caso:</strong> ¿cómo se modifica la oscilación ante cambios de fuerza externa, amortiguamiento y parámetros del modelo?</p>
+
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">x′ = v &nbsp;&nbsp; v′ = [F(t) − cv − kx]/m &nbsp;&nbsp; F(t)=F₀ sen(ωt)</div>
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">ω₀=√(k/m) &nbsp;&nbsp; ζ=c/(2√(km)) &nbsp;&nbsp; ω_d=ω₀√(1−ζ²) (ζ&lt;1)</div>
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">x_libre(t)=e^{−ζω₀t}[C₁cos(ω_dt)+C₂sen(ω_dt)] &nbsp;&nbsp; C₁=x₀ &nbsp;&nbsp; C₂=(v₀+ζω₀x₀)/ω_d</div>
+
+      <label class="max-w-[340px] mt-3">Escenario
+        <select id="escenario-oscilaciones">
+          <option value="normal">NORMAL</option>
+          <option value="estres">ESTRÉS</option>
+          <option value="mal">MAL CONDICIONADO</option>
+        </select>
+      </label>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-4">
+        <label>Masa m (kg)<input id="osc-m" type="number" value="1000"></label>
+        <label>Amortiguamiento c (N·s/m)<input id="osc-c" type="number" value="500"></label>
+        <label>Rigidez k (N/m)<input id="osc-k" type="number" value="20000"></label>
+        <label>Fuerza F₀ (N)<input id="osc-f0" type="number" value="1000"></label>
+        <label>Frecuencia ω (rad/s)<input id="osc-w" type="number" value="2"></label>
+        <label>Posición inicial x₀ (m)<input id="osc-x0" type="number" value="0.05"></label>
+        <label>Velocidad inicial v₀ (m/s)<input id="osc-v0" type="number" value="0"></label>
+      </div>
+      <div class="flex flex-wrap gap-2.5 items-center my-2">
+        <button class="bg-azul2 hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="calcular-oscilaciones">Calcular referencia analítica</button>
+        <button class="bg-[#0284c7] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-s2-mod3">⚡ Simulación S2 (EDO RK2/RK4 + Integración de Energía)</button>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Ficha del modelo</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-2">Variables y unidades</h4>
+          <div class="overflow-x-auto my-2"><table>
+            <thead><tr><th>Variable</th><th>Unidad</th><th>Significado</th></tr></thead>
+            <tbody>
+              <tr><td>x(t)</td><td>m</td><td>Desplazamiento horizontal de la cabina.</td></tr>
+              <tr><td>v(t)</td><td>m/s</td><td>Velocidad de la cabina.</td></tr>
+              <tr><td>m</td><td>kg</td><td>Masa equivalente.</td></tr>
+              <tr><td>c</td><td>N·s/m</td><td>Amortiguamiento viscoso lineal.</td></tr>
+              <tr><td>k</td><td>N/m</td><td>Rigidez equivalente.</td></tr>
+              <tr><td>F₀, ω</td><td>N, rad/s</td><td>Amplitud y frecuencia de la fuerza externa.</td></tr>
+              <tr><td>ζ, ω₀, ω_d</td><td>adimensional, rad/s</td><td>Razón de amortiguamiento y frecuencias natural y amortiguada.</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-2">Hipótesis y alcance</h4>
+          <ul>
+            <li>Modelo lineal de un grado de libertad con amortiguamiento viscoso y masa constante.</li>
+            <li>La fuerza del viento se idealiza como <em>F₀ sen(ωt)</em>; no se modelan ráfagas aleatorias ni aerodinámica no lineal.</li>
+            <li>Se estudia el régimen subamortiguado <em>ζ&lt;1</em>, que es el caso de los parámetros nominales.</li>
+            <li>La referencia analítica se calcula con <em>F(t)=0</em>; la simulación forzada se implementará en S2.</li>
+            <li>Alcance: parámetros sintéticos; los resultados no son una validación estructural real.</li>
+          </ul>
+          <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] mt-3 mb-0"><strong>Fuente de parámetros:</strong> valores supuestos con fines didácticos.</p>
+        </div>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Relación modelo–método</h3>
+      <div class="overflow-x-auto my-3"><table>
+        <thead><tr><th>Método</th><th>Uso en el caso</th><th>Semana</th></tr></thead>
+        <tbody>
+          <tr><td>Referencia analítica</td><td>Vibración libre subamortiguada: ζ, ω₀, ω_d, C₁, C₂ y amplitud forzada de régimen permanente.</td><td>S1</td></tr>
+          <tr><td>EDO: RK2 y RK4</td><td>Integración de <em>x′=v</em>, <em>v′=[F(t)−cv−kx]/m</em> y comparación con la referencia.</td><td>S2</td></tr>
+          <tr><td>Integración: trapecio, Simpson 1/3 y Romberg</td><td>Integración de |x(t)| o x(t)² para una magnitud acumulada.</td><td>S2</td></tr>
+          <tr><td>Sistemas lineales auxiliares</td><td>Calibración de parámetros m, c, k si se ajusta el modelo a datos.</td><td>S2</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Escenarios definidos</h3>
+      <div id="tabla-escenarios-oscilaciones"></div>
+
+      <section class="oculto border border-borde border-l-4 border-l-azul2 bg-[#fcfdff] rounded-lg p-5 my-4" id="modulo-3-resultados">
+        <h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Resultados del módulo 3</h3>
+        <div id="modulo-3-resultados-contenido"></div>
+      </section>
+      <section class="oculto border border-borde border-l-4 border-l-azul2 bg-[#fcfdff] rounded-lg p-5 my-4" id="modulo-3-interpretacion">
+        <h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Interpretación del módulo 3</h3>
+        <div id="modulo-3-interpretacion-contenido"></div>
+      </section>
+    </section>
+
+    <!-- ============================ MÓDULO 4 ============================ -->
+    <section class="modulo oculto bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)] scroll-mt-4" id="modulo-sensores">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-3.5">
+        <div>
+          <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">MÓDULO 4</p>
+          <h2 class="text-[23px] font-bold text-azul m-0">Reconstrucción de señales de sensores</h2>
+        </div>
+        <span class="text-xs border border-[#b8c8d5] text-azul2 rounded-full px-2.5 py-1 whitespace-nowrap">Modelo + escenarios y condicionamiento</span>
+      </div>
+      <p class="my-2"><strong>Pregunta del caso:</strong> ¿cómo reconstruir registros faltantes y medir la distorsión que producen datos con ruido?</p>
+
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">y(t)=sen(t) &nbsp;&nbsp; y_i = sen(t_i) + ε_i, &nbsp; ε_i ~ N(0,σ²) en el escenario ESTRÉS</div>
+      <div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 my-2.5 rounded-[3px] font-mono text-sm overflow-x-auto">V_{ij}=t_i^{j−1}, i,j=1..5 &nbsp;&nbsp; κ∞(V)=||V||∞·||V⁻¹||∞ &nbsp;&nbsp; (matriz de Vandermonde)</div>
+
+      <label class="max-w-[340px] mt-3">Escenario
+        <select id="escenario-sensores">
+          <option value="normal">NORMAL</option>
+          <option value="estres">ESTRÉS</option>
+          <option value="mal">MAL CONDICIONADO</option>
+        </select>
+      </label>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-4">
+        <label>Nodos de interpolación N<input id="sen-nodos" type="number" value="7" min="3" max="25" step="1"></label>
+        <label>Umbral de alerta y_umbral<input id="sen-umbral" type="number" value="0.85" step="any"></label>
+      </div>
+      <div id="tabla-sensores-contenedor"></div>
+      <div id="condicion-sensores"></div>
+      <div class="flex flex-wrap gap-2.5 items-center my-2">
+        <button class="bg-azul2 hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="calcular-sensores">Analizar escenarios y condicionamiento</button>
+        <button class="bg-[#0284c7] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-s2-mod4">⚡ Simulación S2 (Lagrange + Newton + Splines + Runge)</button>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Ficha del modelo</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-2">Variables y unidades</h4>
+          <div class="overflow-x-auto my-2"><table>
+            <thead><tr><th>Variable</th><th>Unidad</th><th>Significado</th></tr></thead>
+            <tbody>
+              <tr><td>t</td><td>s</td><td>Tiempo de muestreo en [0, π], [0, 4] o [−1, 1].</td></tr>
+              <tr><td>y(t)</td><td>unidad arbitraria (u.a.)</td><td>Señal sintética del sensor.</td></tr>
+              <tr><td>t_i, y_i</td><td>s, u.a.</td><td>Nodos conocidos de la señal.</td></tr>
+              <tr><td>t_prueba</td><td>s</td><td>Punto ocultado para medir el error de reconstrucción.</td></tr>
+              <tr><td>σ</td><td>u.a.</td><td>Desviación estándar del ruido en ESTRÉS.</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 min-w-0">
+          <h4 class="font-bold text-azul mt-0 mb-2">Hipótesis y alcance</h4>
+          <ul>
+            <li>Señal suave y muestreo conocido; los nodos y los puntos ocultos están dentro del intervalo de muestreo.</li>
+            <li>El ruido es aditivo, independiente y con media cero; en S1 se declara el modelo, en S2 se generan las muestras.</li>
+            <li>No se extrapola fuera del intervalo de los nodos; el error se mide contra <em>sen(t)</em> en los puntos ocultos.</li>
+            <li>Los nodos desfavorables se estudian con la matriz de Vandermonde y su número de condición.</li>
+            <li>Alcance: datos sintéticos; no se usan registros reales de sensores.</li>
+          </ul>
+          <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] mt-3 mb-0"><strong>Fuente de parámetros:</strong> función y nodos sintéticos definidos por el equipo.</p>
+        </div>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Relación modelo–método</h3>
+      <div class="overflow-x-auto my-3"><table>
+        <thead><tr><th>Método</th><th>Uso en el caso</th><th>Semana</th></tr></thead>
+        <tbody>
+          <tr><td>Interpolación de Lagrange</td><td>Reconstruir <em>y(t)</em> con los nodos conocidos y evaluar en puntos ocultos.</td><td>S2</td></tr>
+          <tr><td>Newton por diferencias divididas</td><td>Misma reconstrucción con otra forma de construir el polinomio; comparar coeficientes y errores.</td><td>S2</td></tr>
+          <tr><td>Splines cúbicos</td><td>Reconstrucción por tramos; comparar suavidad y error frente a Lagrange/Newton.</td><td>S2</td></tr>
+          <tr><td>Sistemas lineales auxiliares</td><td>Construcción de los coeficientes del spline y análisis de la matriz tridiagonal.</td><td>S2</td></tr>
+          <tr><td>Raíces de cruce de umbral</td><td>Resolver <em>y_interp(t)=umbral</em> cuando corresponda.</td><td>S2</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Escenarios definidos</h3>
+      <div id="tabla-escenarios-sensores"></div>
+
+      <section class="oculto border border-borde border-l-4 border-l-azul2 bg-[#fcfdff] rounded-lg p-5 my-4" id="modulo-4-resultados">
+        <h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Resultados del módulo 4</h3>
+        <div id="modulo-4-resultados-contenido"></div>
+      </section>
+      <section class="oculto border border-borde border-l-4 border-l-azul2 bg-[#fcfdff] rounded-lg p-5 my-4" id="modulo-4-interpretacion">
+        <h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Interpretación del módulo 4</h3>
+        <div id="modulo-4-interpretacion-contenido"></div>
+      </section>
+    </section>
+
+    <!-- ============================ TEORÍA DE ERRORES ============================ -->
+    <section class="bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)]" id="errores">
+      <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">PARTE TRANSVERSAL · TEORÍA DE ERRORES</p>
+      <h2 class="text-[23px] font-bold text-azul mb-3">Teoría de errores</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 my-3">
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5"><h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Error absoluto</h3><div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 rounded-[3px] font-mono text-sm">E_a = |V_r − V_a|</div></div>
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5"><h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Error relativo</h3><div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 rounded-[3px] font-mono text-sm">E_r = |V_r − V_a| / |V_r|, &nbsp; V_r ≠ 0</div></div>
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5"><h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Error porcentual</h3><div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 rounded-[3px] font-mono text-sm">E_p = 100·E_r</div></div>
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5"><h3 class="text-[17px] font-bold text-azul mt-0 mb-2">Residual lineal</h3><div class="bg-[#f1f4f7] border-l-4 border-azul2 px-3.5 py-3 rounded-[3px] font-mono text-sm">r = b − Ax &nbsp;&nbsp; ||r||∞</div></div>
+      </div>
+      <p class="my-2">El error relativo y porcentual no se calculan cuando la referencia es cero. La sensibilidad se estudia perturbando parámetros o datos y comparando la variación de resultados. En esta entrega se aplica en los cuatro módulos: M1 (distancias y tiempos), M2 (raíz y mantenimiento), M3 (amplitud y resonancia) y M4 (nodos y Vandermonde).</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-4">
+        <label>Valor de referencia<input id="error-ref" type="number" value="12.360679775" step="any"></label>
+        <label>Valor aproximado<input id="error-aprox" type="number" value="12.36" step="any"></label>
+      </div>
+      <button class="bg-azul2 hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="calcular-error">Calcular errores</button>
+      <div class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words" id="resultado-error"></div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Dónde se aplica cada métrica</h3>
+      <div class="overflow-x-auto my-3"><table>
+        <thead><tr><th>Métrica</th><th>Aplicación en S1</th></tr></thead>
+        <tbody>
+          <tr><td>Error absoluto</td><td>Sistemas lineales (x − x*), residual de M2, distancias de M1.</td></tr>
+          <tr><td>Error relativo</td><td>Sistemas lineales, elasticidades de M2, sensibilidad de M1/M3.</td></tr>
+          <tr><td>Error porcentual</td><td>Tabla de sistemas lineales y calculadora transversal.</td></tr>
+          <tr><td>Residual</td><td>Sistemas lineales (||b−Ax||∞) y M2 (D(t*)−umbral).</td></tr>
+          <tr><td>Sensibilidad</td><td>M1 (∂d/∂v₀, ∂d/∂a, ∂d/∂t_r), M2 (∂t*/∂α, ∂t*/∂β), M3 (amplitud vs ω), M4 (κ∞ de Vandermonde).</td></tr>
+          <tr><td>Condicionamiento</td><td>Sistemas lineales (κ∞, κ₂) y M4 (κ∞ de Vandermonde); M2 usa 1/|D′(t*)| como condición absoluta.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ============================ SISTEMAS LINEALES ============================ -->
+    <section class="bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)]" id="sistemas">
+      <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">SISTEMAS LINEALES · REFERENCIA Y COMPARACIÓN</p>
+      <h2 class="text-[23px] font-bold text-azul mb-3">Sistemas de ecuaciones lineales</h2>
+      <p class="my-2">Se comparan Jacobi, Gauss-Seidel, LU y gradiente conjugado sobre sistemas SPD de tamaño 4×4 con solución de referencia conocida. La matriz <strong>A</strong> es bien condicionada y estrictamente diagonal dominante; la matriz <strong>H</strong> de Hilbert es SPD pero mal condicionada, lo que permite distinguir error, residual y condicionamiento.</p>
+      <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] my-2">En M2, estos solvers se usarán para calibrar coeficientes de un modelo de ajuste. En S1 se prueba el núcleo numérico con sistemas sintéticos y solución exacta conocida.</p>
+
+      <label class="max-w-[340px] mt-3">Matriz del sistema
+        <select id="matriz-sistema">
+          <option value="A">A — SPD bien condicionada (x* = [1, 2, 3, 4])</option>
+          <option value="H">H — Hilbert 4×4 SPD mal condicionada (x* = [1, 1, 1, 1])</option>
+        </select>
+      </label>
+      <div id="sistema-actual" class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words"></div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-4">
+        <label>Tolerancia<input id="tolerancia" type="number" value="0.000001" min="0.0000000001" step="any"></label>
+        <label>Máximo de iteraciones<input id="max-iter" type="number" value="100" min="1" step="1"></label>
+      </div>
+      <div class="flex flex-wrap gap-2.5 items-center my-2">
+        <button class="bg-azul2 hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="resolver-sistemas">Ejecutar Jacobi, Gauss-Seidel, LU y gradiente conjugado</button>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="perturbar-sistemas">Probar perturbación de b (±1 %)</button>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="guardar-sistemas">Guardar esta ejecución</button>
+      </div>
+      <div class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words" id="resultado-guardado-sistemas">La última ejecución todavía no se ha guardado.</div>
+
+      <div class="overflow-x-auto tabla-scroll my-3">
+        <table><thead><tr><th>Método</th><th>x₁</th><th>x₂</th><th>x₃</th><th>x₄</th><th>Iter.</th><th>Residual ∞</th><th>Error abs. máx.</th><th>Error rel. máx.</th><th>Error %</th><th>Estado</th></tr></thead><tbody id="tabla-sistemas"><tr><td colspan="11">Presiona el botón para ejecutar los métodos.</td></tr></tbody></table>
+      </div>
+      <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] my-2">Error absoluto máximo = máx<sub>i</sub> |x<sub>i</sub> − x<sub>i</sub>*|; error relativo máximo = máx<sub>i</sub> |x<sub>i</sub> − x<sub>i</sub>*| / |x<sub>i</sub>*|; error porcentual = 100 · error relativo. El residual es ||b − Ax||∞.</p>
+
+      <div id="diagnostico-sistemas"></div>
+      <div id="resultado-perturbacion"></div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Historial de iteraciones</h3>
+      <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] my-2">Se muestran las primeras y las últimas iteraciones registradas. El residual es ||b−Ax||∞ y el error se mide contra la solución de referencia x*.</p>
+      <div class="overflow-x-auto tabla-scroll my-3">
+        <table><thead><tr><th>Método</th><th>Iteración</th><th>Residual ∞</th><th>Error abs. máx.</th><th>Error rel. máx.</th></tr></thead><tbody id="tabla-iteraciones-sistemas"><tr><td colspan="5">Ejecuta los métodos para ver la convergencia.</td></tr></tbody></table>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Factorización LU</h3>
+      <div id="factores-lu" class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words">La factorización se muestra después de ejecutar.</div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Condiciones de convergencia</h3>
+      <ul>
+        <li><strong>A:</strong> simétrica, definida positiva y estrictamente diagonal dominante; Jacobi y Gauss-Seidel convergen y el gradiente conjugado es aplicable.</li>
+        <li><strong>H:</strong> simétrica y definida positiva, pero no es diagonalmente dominante; Jacobi puede divergir, Gauss-Seidel converge lentamente y el gradiente conjugado requiere más cuidado por el mal condicionamiento.</li>
+        <li>El gradiente conjugado estándar se usa solo con matrices SPD; el código verifica que la dirección de búsqueda no genere un denominador no positivo.</li>
+        <li>LU se implementa sin pivoteo: es válido para estas matrices con pivotes no nulos, pero no es un solver robusto para matrices generales.</li>
+      </ul>
+    </section>
+
+    <!-- ============================ DER ============================ -->
+    <section class="bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)]" id="der">
+      <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">DISEÑO DE DATOS</p>
+      <h2 class="text-[23px] font-bold text-azul mb-3">DER inicial y modelo relacional</h2>
+      <div class="flex flex-col items-center gap-1.5">
+        <div class="border border-[#718497] rounded-[5px] w-[min(430px,100%)] bg-white flex flex-col px-3.5 py-2.5 text-[13px]"><strong class="text-azul border-b border-borde pb-1 mb-1">CASO_ESTUDIO</strong><span>PK id</span><span>nombre</span><span>modelo_version</span></div>
+        <div class="font-bold text-azul2 text-[13px]">1 ─── N</div>
+        <div class="border border-[#718497] rounded-[5px] w-[min(430px,100%)] bg-white flex flex-col px-3.5 py-2.5 text-[13px]"><strong class="text-azul border-b border-borde pb-1 mb-1">ESCENARIO</strong><span>PK id</span><span>FK caso_id</span><span>tipo</span><span>parametros_json</span><span>fuente_datos</span></div>
+        <div class="font-bold text-azul2 text-[13px]">1 ─── N</div>
+        <div class="border border-[#718497] rounded-[5px] w-[min(430px,100%)] bg-white flex flex-col px-3.5 py-2.5 text-[13px]"><strong class="text-azul border-b border-borde pb-1 mb-1">SIMULACION</strong><span>PK id</span><span>FK escenario_id</span><span>fecha, estado</span><span>usuario/equipo (opcional)</span></div>
+        <div class="font-bold text-azul2 text-[13px]">1 ─── N</div>
+        <div class="border border-[#718497] rounded-[5px] w-[min(430px,100%)] bg-white flex flex-col px-3.5 py-2.5 text-[13px]"><strong class="text-azul border-b border-borde pb-1 mb-1">EJECUCION_METODO</strong><span>PK id</span><span>FK simulacion_id</span><span>metodo, tolerancia</span><span>paso, max_iter, convergio</span><span>tiempo_ms</span></div>
+        <div class="font-bold text-azul2 text-[13px]">1 ─── N</div>
+        <div class="border border-[#718497] rounded-[5px] w-[min(430px,100%)] bg-white flex flex-col px-3.5 py-2.5 text-[13px]"><strong class="text-azul border-b border-borde pb-1 mb-1">ITERACION_RESULTADO</strong><span>PK id</span><span>FK ejecucion_id</span><span>numero, aproximacion_json</span><span>residual, error_abs, error_rel</span></div>
+        <div class="font-bold text-azul2 text-[13px]">1 ─── 1</div>
+        <div class="border border-[#718497] rounded-[5px] w-[min(430px,100%)] bg-white flex flex-col px-3.5 py-2.5 text-[13px]"><strong class="text-azul border-b border-borde pb-1 mb-1">RESULTADO_RESUMEN</strong><span>PK id</span><span>FK ejecucion_id</span><span>referencia, valor_json</span><span>metrica_error_json, interpretacion</span></div>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Modelo relacional — SQLite (db/schema.sql)</h3>
+      <div class="overflow-x-auto my-3"><table>
+        <thead><tr><th>Tabla</th><th>PK</th><th>FK</th><th>Campos principales</th></tr></thead>
+        <tbody>
+          <tr><td>caso_estudio</td><td>id</td><td>—</td><td>nombre, modelo_version</td></tr>
+          <tr><td>escenario</td><td>id</td><td>caso_id → caso_estudio.id</td><td>tipo, parametros_json, fuente_datos</td></tr>
+          <tr><td>simulacion</td><td>id</td><td>escenario_id → escenario.id</td><td>fecha, estado, usuario_equipo</td></tr>
+          <tr><td>ejecucion_metodo</td><td>id</td><td>simulacion_id → simulacion.id</td><td>metodo, tolerancia, paso, max_iter, convergio, tiempo_ms</td></tr>
+          <tr><td>iteracion_resultado</td><td>id</td><td>ejecucion_id → ejecucion_metodo.id</td><td>numero, aproximacion_json, residual, error_abs, error_rel</td></tr>
+          <tr><td>resultado_resumen</td><td>id</td><td>ejecucion_id → ejecucion_metodo.id</td><td>referencia, valor_json, metrica_error_json, interpretacion</td></tr>
+        </tbody>
+      </table></div>
+      <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] my-2">Base de datos SQLite activa en <code class="font-mono">db/simtele.db</code> con integridad referencial (<code class="font-mono">ON DELETE CASCADE</code>) e índices de búsqueda rápida por fecha y escenario. Documentación y diagrama en <a href="/docs/bd/der.md" target="_blank" class="text-azul2 underline">docs/bd/der.md</a>.</p>
+    </section>
+
+    <!-- ============================ HISTORIAL ============================ -->
+    <section class="bg-white border border-borde rounded-lg p-5 my-5 shadow-[0_2px_7px_rgba(20,35,50,0.04)]" id="historial-general">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-3.5">
+        <div>
+          <p class="text-[11px] tracking-[1.4px] font-bold text-azul2 m-0 mb-1">HISTORIAL DE EXPERIMENTOS Y PERSISTENCIA SQLITE</p>
+          <h2 class="text-[23px] font-bold text-azul m-0">Simulaciones Guardadas y Verificación de Tolerancia</h2>
+        </div>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-cargar-historial">Actualizar Historial</button>
+      </div>
+      <p class="my-2">Prueba obligatoria de reproducibilidad de la entrega final (Semana 3): guarda ejecuciones completas (incluidos parámetros personalizados) en la base de datos relacional SQLite (servidor <code class="font-mono">server.js</code>). Al presionar <strong>«Recuperar y Verificar»</strong>, se cargan los parámetros guardados, se repite el cálculo desde cero y se demuestra coincidencia estricta dentro de la tolerancia (≤ 10⁻⁹).</p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-2.5 items-end">
+        <label>Filtrar por módulo
+          <select id="filtro-hist-caso">
+            <option value="">Todos los módulos</option>
+            <option value="1">1. Detención de emergencia</option>
+            <option value="2">2. Deterioro mecánico</option>
+            <option value="3">3. Oscilaciones por viento</option>
+            <option value="4">4. Reconstrucción de sensores</option>
+          </select>
+        </label>
+        <label>Filtrar por escenario
+          <select id="filtro-hist-tipo">
+            <option value="">Todos los escenarios</option>
+            <option value="NORMAL">NORMAL</option>
+            <option value="ESTRES">ESTRÉS</option>
+            <option value="MAL_CONDICIONADO">MAL CONDICIONADO</option>
+          </select>
+        </label>
+        <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-filtrar-historial">Buscar en Historial</button>
+      </div>
+
+      <div class="overflow-x-auto my-3">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Caso / Módulo</th>
+              <th>Escenario</th>
+              <th>Fecha</th>
+              <th>Estado</th>
+              <th>Acción de Reproducibilidad</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-historial">
+            <tr><td colspan="6">Cargando registros del servidor SQLite...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="text-[17px] font-bold text-azul mt-5 mb-2">Respaldos rápidos locales de S1</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5">
+          <h4 class="font-bold text-azul mt-0 mb-2">Sistemas lineales</h4>
+          <div id="historial-sistemas" class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words">Todavía no hay ejecuciones de sistemas lineales guardadas.</div>
+          <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="limpiar-historial-sistemas">Limpiar historial de sistemas</button>
+        </div>
+        <div class="bg-[#fbfcfd] border border-borde rounded-md p-3.5">
+          <h4 class="font-bold text-azul mt-0 mb-2">Deterioro mecánico</h4>
+          <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="guardar-historial">Guardar último resultado de deterioro</button>
+          <div id="historial" class="p-3.5 bg-[#f5f8fa] border border-borde rounded-md my-3 break-words">Todavía no hay registros de deterioro guardados.</div>
+          <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="limpiar-historial-deterioro">Limpiar historial de deterioro</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="py-5 pb-9 text-gris text-xs border-t border-borde mt-6">
+      <p class="my-1"><strong>SIMTELE-RISK</strong> · Semana 3 (Entrega Final) · Métodos Numéricos</p>
+      <p class="my-1">Participantes: Choque Sillo Ronald · Limachi Mamani Ronal · Quispe Chino Jose Luis · Velasquez Gonzales Juan Pablo</p>
+      <p class="my-1">Todos los parámetros de simulación son supuestos académicos y no describen fallas reales.</p>
+    </footer>
+  </main>
+
+  <script type="module" src="/v2/dist/app.js"></script>
+</body>
+</html>

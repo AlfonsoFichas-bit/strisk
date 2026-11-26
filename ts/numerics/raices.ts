@@ -4,16 +4,41 @@
  * criterios de parada, residuales y errores contra referencia analítica.
  */
 
-import { Errores } from "./errores.js";
+import { Errores } from "./errores.ts";
+import type { IteracionResultado, MetricaError } from "../types.ts";
+
+export interface RaizOpciones {
+  tol?: number;
+  maxIter?: number;
+  refAnalitica?: number | null;
+}
+
+export interface ResultadoRaiz {
+  metodo: string;
+  raiz: number;
+  valor: number;
+  tolerancia: number;
+  max_iter: number;
+  convergio: boolean;
+  iteraciones: IteracionResultado[];
+  metrica_error: MetricaError;
+  mensaje?: string;
+  tiempo_ms: number;
+}
 
 export const Raices = {
-  biseccion(f, a0, b0, { tol = 1e-7, maxIter = 100, refAnalitica = null } = {}) {
+  biseccion(
+    f: (x: number) => number,
+    a0: number,
+    b0: number,
+    { tol = 1e-7, maxIter = 100, refAnalitica = null }: RaizOpciones = {},
+  ): ResultadoRaiz {
     const t0 = performance.now();
     let a = a0;
     let b = b0;
     let fa = f(a);
-    let fb = f(b);
-    const iteraciones = [];
+    const fb = f(b);
+    const iteraciones: IteracionResultado[] = [];
     let convergio = false;
     let m = a;
 
@@ -28,7 +53,7 @@ export const Raices = {
         iteraciones: [],
         metrica_error: { error_abs: null, error_rel: null, residual: null },
         mensaje: "No hay cambio de signo en el intervalo [a, b]",
-        tiempo_ms: performance.now() - t0
+        tiempo_ms: performance.now() - t0,
       };
     }
 
@@ -36,15 +61,19 @@ export const Raices = {
       m = (a + b) / 2;
       const fm = f(m);
       const residual = Math.abs(fm);
-      const errAbs = refAnalitica !== null ? Errores.errorAbsoluto(m, refAnalitica) : (b - a) / 2;
-      const errRel = refAnalitica !== null ? Errores.errorRelativo(m, refAnalitica) : null;
+      const errAbs = refAnalitica !== null
+        ? Errores.errorAbsoluto(m, refAnalitica)
+        : (b - a) / 2;
+      const errRel = refAnalitica !== null
+        ? Errores.errorRelativo(m, refAnalitica)
+        : null;
 
       iteraciones.push({
         numero: k,
         aproximacion: { x: m, a, b },
         residual,
         error_abs: errAbs,
-        error_rel: errRel
+        error_rel: errRel,
       });
 
       if (residual <= tol || (b - a) / 2 <= tol) {
@@ -54,15 +83,18 @@ export const Raices = {
 
       if (fa * fm <= 0) {
         b = m;
-        fb = fm;
       } else {
         a = m;
         fa = fm;
       }
     }
 
-    const ultimoErrAbs = refAnalitica !== null ? Errores.errorAbsoluto(m, refAnalitica) : (b - a) / 2;
-    const ultimoErrRel = refAnalitica !== null ? Errores.errorRelativo(m, refAnalitica) : null;
+    const ultimoErrAbs = refAnalitica !== null
+      ? Errores.errorAbsoluto(m, refAnalitica)
+      : (b - a) / 2;
+    const ultimoErrRel = refAnalitica !== null
+      ? Errores.errorRelativo(m, refAnalitica)
+      : null;
 
     return {
       metodo: "Bisección",
@@ -75,31 +107,40 @@ export const Raices = {
       metrica_error: {
         error_abs: ultimoErrAbs,
         error_rel: ultimoErrRel,
-        residual: Math.abs(f(m))
+        residual: Math.abs(f(m)),
       },
-      tiempo_ms: performance.now() - t0
+      tiempo_ms: performance.now() - t0,
     };
   },
 
-  newtonRaphson(f, df, x0, { tol = 1e-9, maxIter = 100, refAnalitica = null } = {}) {
+  newtonRaphson(
+    f: (x: number) => number,
+    df: (x: number) => number,
+    x0: number,
+    { tol = 1e-9, maxIter = 100, refAnalitica = null }: RaizOpciones = {},
+  ): ResultadoRaiz {
     const t0 = performance.now();
     let x = x0;
-    const iteraciones = [];
+    const iteraciones: IteracionResultado[] = [];
     let convergio = false;
 
     for (let k = 1; k <= maxIter; k++) {
       const fx = f(x);
       const dfx = df(x);
       const residual = Math.abs(fx);
-      const errAbs = refAnalitica !== null ? Errores.errorAbsoluto(x, refAnalitica) : null;
-      const errRel = refAnalitica !== null ? Errores.errorRelativo(x, refAnalitica) : null;
+      const errAbs = refAnalitica !== null
+        ? Errores.errorAbsoluto(x, refAnalitica)
+        : null;
+      const errRel = refAnalitica !== null
+        ? Errores.errorRelativo(x, refAnalitica)
+        : null;
 
       iteraciones.push({
         numero: k,
         aproximacion: { x },
         residual,
         error_abs: errAbs,
-        error_rel: errRel
+        error_rel: errRel,
       });
 
       if (residual <= tol) {
@@ -108,7 +149,6 @@ export const Raices = {
       }
 
       if (Math.abs(dfx) < 1e-14) {
-        // Derivada casi nula: parada por mal condicionamiento local
         break;
       }
 
@@ -121,8 +161,12 @@ export const Raices = {
       x = xNext;
     }
 
-    const ultimoErrAbs = refAnalitica !== null ? Errores.errorAbsoluto(x, refAnalitica) : null;
-    const ultimoErrRel = refAnalitica !== null ? Errores.errorRelativo(x, refAnalitica) : null;
+    const ultimoErrAbs = refAnalitica !== null
+      ? Errores.errorAbsoluto(x, refAnalitica)
+      : null;
+    const ultimoErrRel = refAnalitica !== null
+      ? Errores.errorRelativo(x, refAnalitica)
+      : null;
 
     return {
       metodo: "Newton-Raphson",
@@ -135,19 +179,24 @@ export const Raices = {
       metrica_error: {
         error_abs: ultimoErrAbs,
         error_rel: ultimoErrRel,
-        residual: Math.abs(f(x))
+        residual: Math.abs(f(x)),
       },
-      tiempo_ms: performance.now() - t0
+      tiempo_ms: performance.now() - t0,
     };
   },
 
-  secante(f, x0, x1, { tol = 1e-9, maxIter = 100, refAnalitica = null } = {}) {
+  secante(
+    f: (x: number) => number,
+    x0: number,
+    x1: number,
+    { tol = 1e-9, maxIter = 100, refAnalitica = null }: RaizOpciones = {},
+  ): ResultadoRaiz {
     const t0 = performance.now();
     let p0 = x0;
     let p1 = x1;
     let f0 = f(p0);
     let f1 = f(p1);
-    const iteraciones = [];
+    const iteraciones: IteracionResultado[] = [];
     let convergio = false;
     let p = p1;
 
@@ -157,18 +206,22 @@ export const Raices = {
         break;
       }
 
-      p = p1 - f1 * (p1 - p0) / denom;
+      p = p1 - (f1 * (p1 - p0)) / denom;
       const fp = f(p);
       const residual = Math.abs(fp);
-      const errAbs = refAnalitica !== null ? Errores.errorAbsoluto(p, refAnalitica) : null;
-      const errRel = refAnalitica !== null ? Errores.errorRelativo(p, refAnalitica) : null;
+      const errAbs = refAnalitica !== null
+        ? Errores.errorAbsoluto(p, refAnalitica)
+        : null;
+      const errRel = refAnalitica !== null
+        ? Errores.errorRelativo(p, refAnalitica)
+        : null;
 
       iteraciones.push({
         numero: k,
         aproximacion: { x: p },
         residual,
         error_abs: errAbs,
-        error_rel: errRel
+        error_rel: errRel,
       });
 
       if (residual <= tol || Math.abs(p - p1) <= tol) {
@@ -182,8 +235,12 @@ export const Raices = {
       f1 = fp;
     }
 
-    const ultimoErrAbs = refAnalitica !== null ? Errores.errorAbsoluto(p, refAnalitica) : null;
-    const ultimoErrRel = refAnalitica !== null ? Errores.errorRelativo(p, refAnalitica) : null;
+    const ultimoErrAbs = refAnalitica !== null
+      ? Errores.errorAbsoluto(p, refAnalitica)
+      : null;
+    const ultimoErrRel = refAnalitica !== null
+      ? Errores.errorRelativo(p, refAnalitica)
+      : null;
 
     return {
       metodo: "Secante",
@@ -196,9 +253,9 @@ export const Raices = {
       metrica_error: {
         error_abs: ultimoErrAbs,
         error_rel: ultimoErrRel,
-        residual: Math.abs(f(p))
+        residual: Math.abs(f(p)),
       },
-      tiempo_ms: performance.now() - t0
+      tiempo_ms: performance.now() - t0,
     };
-  }
+  },
 };
