@@ -1,7 +1,7 @@
 /**
  * SIMTELE-RISK — Orquestador de los 4 Casos de Estudio × 3 Escenarios (12 Escenarios)
  * Implementa los modelos físicos, asignación de métodos pertinentes,
- * soluciones analíticas cerradas y generación de series de gráficos.
+ * soluciones analíticas cerradas (o referencias numéricas justificadas) y series de gráficos.
  */
 
 import { Raices } from "./numerics/raices.ts";
@@ -9,33 +9,15 @@ import { Interpolacion } from "./numerics/interpolacion.ts";
 import { Integracion } from "./numerics/integracion.ts";
 import { EDO } from "./numerics/edo.ts";
 import { Errores } from "./numerics/errores.ts";
+import { condicionInf, SistemasLineales } from "./numerics/lineales.ts";
 import type {
   EjecucionMetodo,
   EscenarioTipo,
-  IteracionResultado,
   MetricaError,
   ResumenMetodo,
 } from "./types.ts";
 
-interface SolverLinealOpciones {
-  tol?: number;
-  maxIter?: number;
-  xRef?: number[] | null;
-}
-
-interface ResultadoLineal {
-  metodo: string;
-  tolerancia: number | null;
-  max_iter: number;
-  convergio: boolean;
-  solucion: number[];
-  valor: number[];
-  iteraciones: IteracionResultado[];
-  metrica_error: MetricaError;
-  tiempo_ms: number;
-}
-
-export interface OpcionesDetencion {
+export interface OpcionesSimulacion {
   h?: number;
   tol?: number;
   metodosSeleccionados?: string[];
@@ -48,7 +30,7 @@ export interface MetodoBruto {
   max_iter?: number | null;
   convergio: boolean;
   tiempo_ms: number;
-  iteraciones: IteracionResultado[];
+  iteraciones: EjecucionMetodo["iteraciones"];
   metrica_error: MetricaError;
   estado_final?: unknown;
   raiz?: unknown;
@@ -62,282 +44,51 @@ export interface SimulacionCaso {
   tipo_escenario: EscenarioTipo;
   parametros: Record<string, unknown>;
   fuente_datos: string;
+  paso_usado?: number;
+  tol_usada?: number;
   resumen_fisico?: Record<string, number>;
   graficos: Record<string, unknown>;
   ejecuciones: Array<EjecucionMetodo & { resumen: ResumenMetodo }>;
 }
 
-function gradienteConjugadoSPD(
-  A: number[][],
-  b: number[],
-  { tol = 1e-8, maxIter = 200, xRef = null }: SolverLinealOpciones = {},
-): ResultadoLineal {
-  const t0 = performance.now();
-  const n = b.length;
-  let x = Array<number>(n).fill(0);
-  const multMatVec = (M: number[][], v: number[]): number[] =>
-    M.map((row) => row.reduce((acc, val, j) => acc + val * v[j], 0));
-  const dot = (u: number[], v: number[]): number =>
-    u.reduce((acc, val, i) => acc + val * v[i], 0);
+function filtrarMetodos(
+  todos: MetodoBruto[],
+  seleccionados?: string[],
+): MetodoBruto[] {
+  if (!Array.isArray(seleccionados) || seleccionados.length === 0) return todos;
+  const nombresDisponibles = new Set(todos.map((m) => m.metodo));
+  const aplicaAlModulo = seleccionados.some((s) => nombresDisponibles.has(s));
+  if (!aplicaAlModulo) return todos;
+  return todos.filter((m) => seleccionados.includes(m.metodo));
+}
 
-  let r = b.map((bi, i) => bi - multMatVec(A, x)[i]);
-  let p = [...r];
-  let rsOld = dot(r, r);
-  const iteraciones: IteracionResultado[] = [];
-  let convergio = false;
-
-  for (let k = 1; k <= maxIter; k++) {
-    const Ap = multMatVec(A, p);
-    const pAp = dot(p, Ap);
-    if (Math.abs(pAp) < 1e-15) break;
-
-    const alpha = rsOld / pAp;
-    x = x.map((xi, i) => xi + alpha * p[i]);
-    r = r.map((ri, i) => ri - alpha * Ap[i]);
-    const rsNew = dot(r, r);
-    const residual = Math.sqrt(rsNew);
-
-    const errAbs = xRef
-      ? Math.max(...x.map((xi, i) => Math.abs(xi - xRef[i])))
-      : residual;
-    const errRel = xRef
-      ? Math.max(...x.map((xi, i) => Errores.errorRelativo(xi, xRef[i]) || 0))
-      : null;
-
-    iteraciones.push({
-      numero: k,
-      aproximacion: { x: x.map((v) => Number(v.toFixed(6))) },
-      residual,
-      error_abs: errAbs,
-      error_rel: errRel,
-    });
-
-    if (residual <= tol) {
-      convergio = true;
-      break;
-    }
-    p = r.map((ri, i) => ri + (rsNew / rsOld) * p[i]);
-    rsOld = rsNew;
-  }
-
-  return {
-    metodo: "Gradiente Conjugado (SPD)",
-    tolerancia: tol,
-    max_iter: maxIter,
-    convergio,
-    solucion: x,
-    valor: x,
-    iteraciones,
-    metrica_error: {
-      error_abs: iteraciones.length > 0
-        ? iteraciones[iteraciones.length - 1].error_abs
-        : 0,
-    },
-    tiempo_ms: performance.now() - t0,
+function ruidoGaussianoReproducible(
+  cantidad: number,
+  sigma: number,
+  semilla: number,
+): number[] {
+  if (sigma <= 0) return Array<number>(cantidad).fill(0);
+  let state = semilla >>> 0;
+  const nextRand = (): number => {
+    state = (1664525 * state + 1013904223) >>> 0;
+    return Math.max(state / 4294967296, 1e-12);
   };
-}
-
-function normaInfinito(v: number[]): number {
-  return Math.max(...v.map((x) => Math.abs(x)));
-}
-
-function residualLineal(A: number[][], x: number[], b: number[]): number {
-  return normaInfinito(
-    b.map((bi, i) => bi - A[i].reduce((s, aij, j) => s + aij * x[j], 0)),
-  );
-}
-
-function jacobiSPD(
-  A: number[][],
-  b: number[],
-  { tol = 1e-8, maxIter = 200, xRef = null }: SolverLinealOpciones = {},
-): ResultadoLineal {
-  const t0 = performance.now();
-  const n = b.length;
-  let x = Array<number>(n).fill(0);
-  const iteraciones: IteracionResultado[] = [];
-  let convergio = false;
-
-  for (let k = 1; k <= maxIter; k++) {
-    const xNext = x.map((_, i) => {
-      const suma = A[i].reduce(
-        (s, aij, j) => (j !== i ? s + aij * x[j] : s),
-        0,
-      );
-      return (b[i] - suma) / A[i][i];
-    });
-    const res = residualLineal(A, xNext, b);
-    const errAbs = xRef
-      ? Math.max(...xNext.map((xi, i) => Math.abs(xi - xRef[i])))
-      : res;
-    const errRel = xRef
-      ? Math.max(...xNext.map((xi, i) => Errores.errorRelativo(xi, xRef[i]) || 0))
-      : null;
-
-    if (k <= 15 || res <= tol || k === maxIter) {
-      iteraciones.push({
-        numero: k,
-        aproximacion: { x: xNext.map((v) => Number(v.toFixed(6))) },
-        residual: res,
-        error_abs: errAbs,
-        error_rel: errRel,
-      });
-    }
-    x = xNext;
-    if (!Number.isFinite(res) || res > 1e12) break;
-    if (res <= tol) {
-      convergio = true;
-      break;
-    }
+  const ruidos: number[] = [];
+  for (let i = 0; i < cantidad; i += 2) {
+    const u1 = nextRand();
+    const u2 = nextRand();
+    const mag = sigma * Math.sqrt(-2 * Math.log(u1));
+    ruidos.push(mag * Math.cos(2 * Math.PI * u2));
+    if (i + 1 < cantidad) ruidos.push(mag * Math.sin(2 * Math.PI * u2));
   }
-
-  return {
-    metodo: "Jacobi",
-    tolerancia: tol,
-    max_iter: maxIter,
-    convergio,
-    solucion: x,
-    valor: x,
-    iteraciones,
-    metrica_error: {
-      error_abs: iteraciones.length > 0
-        ? iteraciones[iteraciones.length - 1].error_abs
-        : 0,
-    },
-    tiempo_ms: performance.now() - t0,
-  };
-}
-
-function gaussSeidelSPD(
-  A: number[][],
-  b: number[],
-  { tol = 1e-8, maxIter = 200, xRef = null }: SolverLinealOpciones = {},
-): ResultadoLineal {
-  const t0 = performance.now();
-  const n = b.length;
-  const x = Array<number>(n).fill(0);
-  const iteraciones: IteracionResultado[] = [];
-  let convergio = false;
-
-  for (let k = 1; k <= maxIter; k++) {
-    for (let i = 0; i < n; i++) {
-      let suma = 0;
-      for (let j = 0; j < n; j++) {
-        if (j !== i) suma += A[i][j] * x[j];
-      }
-      x[i] = (b[i] - suma) / A[i][i];
-    }
-    const res = residualLineal(A, x, b);
-    const errAbs = xRef
-      ? Math.max(...x.map((xi, i) => Math.abs(xi - xRef[i])))
-      : res;
-    const errRel = xRef
-      ? Math.max(...x.map((xi, i) => Errores.errorRelativo(xi, xRef[i]) || 0))
-      : null;
-
-    if (k <= 15 || res <= tol || k === maxIter) {
-      iteraciones.push({
-        numero: k,
-        aproximacion: { x: x.map((v) => Number(v.toFixed(6))) },
-        residual: res,
-        error_abs: errAbs,
-        error_rel: errRel,
-      });
-    }
-    if (!Number.isFinite(res) || res > 1e12) break;
-    if (res <= tol) {
-      convergio = true;
-      break;
-    }
-  }
-
-  return {
-    metodo: "Gauss-Seidel",
-    tolerancia: tol,
-    max_iter: maxIter,
-    convergio,
-    solucion: [...x],
-    valor: [...x],
-    iteraciones,
-    metrica_error: {
-      error_abs: iteraciones.length > 0
-        ? iteraciones[iteraciones.length - 1].error_abs
-        : 0,
-    },
-    tiempo_ms: performance.now() - t0,
-  };
-}
-
-function luDirecto(
-  A: number[][],
-  b: number[],
-  { xRef = null }: SolverLinealOpciones = {},
-): ResultadoLineal {
-  const t0 = performance.now();
-  const n = b.length;
-  const L: number[][] = Array.from({ length: n }, (_, i) =>
-    Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
-  const U = Array.from({ length: n }, () => Array<number>(n).fill(0));
-
-  for (let i = 0; i < n; i++) {
-    for (let k = i; k < n; k++) {
-      let suma = 0;
-      for (let j = 0; j < i; j++) suma += L[i][j] * U[j][k];
-      U[i][k] = A[i][k] - suma;
-    }
-    for (let k = i + 1; k < n; k++) {
-      let suma = 0;
-      for (let j = 0; j < i; j++) suma += L[k][j] * U[j][i];
-      L[k][i] = (A[k][i] - suma) / (Math.abs(U[i][i]) > 1e-15 ? U[i][i] : 1e-15);
-    }
-  }
-
-  const y = Array<number>(n).fill(0);
-  for (let i = 0; i < n; i++) {
-    let suma = 0;
-    for (let j = 0; j < i; j++) suma += L[i][j] * y[j];
-    y[i] = b[i] - suma;
-  }
-
-  const x = Array<number>(n).fill(0);
-  for (let i = n - 1; i >= 0; i--) {
-    let suma = 0;
-    for (let j = i + 1; j < n; j++) suma += U[i][j] * x[j];
-    x[i] = (y[i] - suma) / (Math.abs(U[i][i]) > 1e-15 ? U[i][i] : 1e-15);
-  }
-
-  const res = residualLineal(A, x, b);
-  const errAbs = xRef
-    ? Math.max(...x.map((xi, i) => Math.abs(xi - xRef[i])))
-    : res;
-  const errRel = xRef
-    ? Math.max(...x.map((xi, i) => Errores.errorRelativo(xi, xRef[i]) || 0))
-    : null;
-
-  return {
-    metodo: "Factorización LU",
-    tolerancia: null,
-    max_iter: 1,
-    convergio: Number.isFinite(errAbs),
-    solucion: x,
-    valor: x,
-    iteraciones: [{
-      numero: 1,
-      aproximacion: { x: x.map((v) => Number(v.toFixed(6))) },
-      residual: res,
-      error_abs: errAbs,
-      error_rel: errRel,
-    }],
-    metrica_error: { error_abs: errAbs },
-    tiempo_ms: performance.now() - t0,
-  };
+  return ruidos;
 }
 
 export const CasosEstudio = {
   detencionEmergencia(
     tipo: EscenarioTipo = "NORMAL",
     customParams: Record<string, unknown> = {},
-    options: OpcionesDetencion = {},
+    options: OpcionesSimulacion = {},
   ): SimulacionCaso {
     const presets: Record<EscenarioTipo, {
       x0: number;
@@ -345,47 +96,52 @@ export const CasosEstudio = {
       tr: number;
       a0: number;
       kDrag: number;
+      kLin: number;
       h: number;
       tMax: number;
       d_disp: number;
-      modoTangente?: boolean;
       fuente: string;
     }> = {
       NORMAL: {
         x0: 0,
-        v0: 20,
-        tr: 1,
-        a0: 4,
+        v0: 10,
+        tr: 1.0,
+        a0: 1.5,
         kDrag: 0,
+        kLin: 0,
         h: 0.1,
-        tMax: 10,
+        tMax: 15,
         d_disp: 80,
-        fuente: "Analítico: dos etapas (reacción t_r + desaceleración constante a0)",
+        fuente: "Analítico: reacción t_r + desaceleración constante a₀",
       },
       ESTRES: {
         x0: 0,
-        v0: 38,
+        v0: 14,
         tr: 1.5,
-        a0: 3.5,
+        a0: 1.0,
         kDrag: 0.015,
+        kLin: 0,
         h: 0.25,
-        tMax: 15,
-        d_disp: 250,
-        fuente: "Sintético: reacción prolongada + alta velocidad + arrastre cuadrático",
+        tMax: 20,
+        d_disp: 120,
+        fuente:
+          "Sintético: mayor v₀, reacción prolongada, menor a₀ y arrastre cuadrático k_d·v²",
       },
       MAL_CONDICIONADO: {
         x0: 0,
-        v0: 15,
-        tr: 1,
-        a0: 2,
+        v0: 10.7,
+        tr: 1.0,
+        a0: 1.5,
         kDrag: 0,
+        kLin: 0.14,
         h: 0.1,
-        tMax: 15,
-        d_disp: 150,
-        modoTangente: true,
-        fuente: "Subexperimento: frenado suave con derivada v'(t_det) ≈ 0",
+        tMax: 55,
+        d_disp: 500,
+        fuente:
+          "Subexperimento analítico: dv/dt = −(a₀ − k·v) con v₀ → v_crit = a₀/k ≈ 10.714 m/s",
       },
     };
+
     const p = { ...presets[tipo], ...customParams };
     if (options.h !== undefined && Number.isFinite(options.h) && options.h > 0) {
       p.h = options.h;
@@ -394,35 +150,61 @@ export const CasosEstudio = {
       ? options.tol
       : 1e-7;
 
-    const esConstante = p.kDrag === 0 && !p.modoTangente;
-    const dr = p.v0 * p.tr;
-    const tfEst = esConstante ? p.v0 / Math.max(p.a0, 1e-6) : 10;
-    const tMax = Math.max(p.tMax, p.tr + tfEst * 1.5 + 1);
+    const esConstante = p.kDrag === 0 && p.kLin === 0;
+    const esVariableLineal = p.kLin > 0 && p.kDrag === 0 && p.v0 < p.a0 / p.kLin;
 
-    const accel = (v: number): number =>
-      p.modoTangente
-        ? 0.05 * Math.max(v, 0) ** 2
-        : p.a0 + p.kDrag * v * Math.abs(v);
+    const dr = p.v0 * p.tr;
+    const vc = p.kLin > 0 ? p.a0 / p.kLin : Infinity;
+
+    let tfRef: number | null = null;
+    let dfRef: number | null = null;
+    if (esConstante) {
+      tfRef = p.v0 / Math.max(p.a0, 1e-12);
+      dfRef = (p.v0 * p.v0) / (2 * Math.max(p.a0, 1e-12));
+    } else if (esVariableLineal) {
+      tfRef = p.v0 === 0 ? 0 : (1 / p.kLin) * Math.log(vc / (vc - p.v0));
+      dfRef = vc * tfRef - p.v0 / p.kLin;
+    }
+
+    const tTotalRef = tfRef !== null ? p.tr + tfRef : null;
+    const dTotalRef = dfRef !== null ? dr + dfRef : null;
+    const tMax = Math.max(
+      p.tMax,
+      tTotalRef !== null ? tTotalRef * 1.15 + 1 : p.tr + (p.v0 / Math.max(p.a0, 0.2)) * 1.5 + 2,
+    );
+
+    const accel = (v: number): number => {
+      const vp = Math.max(v, 0);
+      if (esVariableLineal) return Math.max(p.a0 - p.kLin * vp, 1e-12);
+      return p.a0 + p.kDrag * vp * vp;
+    };
+
     const F = (_t: number, [_x, v]: number[]): number[] => [
       Math.max(v, 0),
       v > 0 ? -accel(v) : 0,
     ];
     const stopEnCero = (_t: number, Y: number[]): boolean => Y[1] <= 0;
 
-    const tfRef = esConstante ? p.v0 / p.a0 : null;
-    const tTotalRef = esConstante && tfRef !== null ? p.tr + tfRef : null;
-    const dfRef = esConstante ? (p.v0 ** 2) / (2 * p.a0) : null;
-    const dTotalRef = esConstante && dfRef !== null ? dr + dfRef : null;
-
-    const refAnaliticaFn = esConstante && tfRef !== null && dTotalRef !== null
-      ? (t: number): number[] => {
+    let refAnaliticaFn: ((t: number) => number[]) | null = null;
+    if (esConstante && tfRef !== null && dTotalRef !== null) {
+      refAnaliticaFn = (t: number): number[] => {
         if (t <= p.tr) return [p.x0 + p.v0 * t, p.v0];
         const tb = t - p.tr;
-        return tb <= tfRef
+        return tb <= tfRef!
           ? [p.x0 + dr + p.v0 * tb - 0.5 * p.a0 * tb * tb, p.v0 - p.a0 * tb]
-          : [p.x0 + dTotalRef, 0];
-      }
-      : null;
+          : [p.x0 + dTotalRef!, 0];
+      };
+    } else if (esVariableLineal && tfRef !== null && dTotalRef !== null) {
+      refAnaliticaFn = (t: number): number[] => {
+        if (t <= p.tr) return [p.x0 + p.v0 * t, p.v0];
+        const tb = t - p.tr;
+        if (tb > tfRef!) return [p.x0 + dTotalRef!, 0];
+        const expKt = Math.exp(p.kLin * tb);
+        const v = vc + (p.v0 - vc) * expKt;
+        const x = p.x0 + dr + vc * tb + ((p.v0 - vc) / p.kLin) * (expKt - 1);
+        return [x, v];
+      };
+    }
 
     const xInicioFrenado = p.x0 + dr;
     const rk2 = EDO.rk2Heun(F, p.tr, [xInicioFrenado, p.v0], tMax, p.h, {
@@ -434,63 +216,116 @@ export const CasosEstudio = {
       stopCondition: stopEnCero,
     });
 
-    const vFn = (t: number): number => {
-      if (t <= p.tr) return p.v0;
-      if (esConstante) return p.v0 - p.a0 * (t - p.tr);
-      if (p.modoTangente) return (t - (p.tr + 7.5)) ** 3;
+    // Para el caso no lineal con arrastre (sin forma cerrada en el código),
+    // calculamos una referencia numérica RK4 con paso fino h/20.
+    let refNumericaTStop: number | null = null;
+    let refNumericaDf: number | null = null;
+    if (!refAnaliticaFn) {
+      const hFino = Math.min(0.005, p.h / 20);
+      const rk4Fino = EDO.rk4Clasico(F, p.tr, [xInicioFrenado, p.v0], tMax, hFino, {
+        stopCondition: stopEnCero,
+      });
+      refNumericaTStop = rk4Fino.t_final;
+      refNumericaDf = rk4Fino.estado_final[0] - xInicioFrenado;
+    }
+
+    // Construimos vFn y dvFn suaves (C²) para raíces e integración
+    let vFn: (t: number) => number;
+    let dvFn: (t: number) => number;
+    let semillaNewton: number;
+    let secX0: number;
+    let secX1: number;
+
+    if (esConstante) {
+      vFn = (t: number) => (t <= p.tr ? p.v0 : p.v0 - p.a0 * (t - p.tr));
+      dvFn = (t: number) => (t < p.tr ? 0 : -p.a0);
+      semillaNewton = p.tr + 1;
+      secX0 = p.tr + 0.5;
+      secX1 = p.tr + 2.0;
+    } else if (esVariableLineal) {
+      vFn = (t: number) => {
+        if (t <= p.tr) return p.v0;
+        return vc + (p.v0 - vc) * Math.exp(p.kLin * (t - p.tr));
+      };
+      dvFn = (t: number) => {
+        if (t < p.tr) return 0;
+        return p.kLin * (p.v0 - vc) * Math.exp(p.kLin * (t - p.tr));
+      };
+      // Semilla en zona de frenado cercano a la detención para evitar desbordamiento por exp(kt)
+      semillaNewton = p.tr + (tfRef ?? 10) * 0.85;
+      secX0 = p.tr + (tfRef ?? 10) * 0.8;
+      secX1 = p.tr + (tfRef ?? 10) * 0.95;
+    } else {
       const tray = rk4.trayectoria;
-      if (t >= tray[tray.length - 1].t) return tray[tray.length - 1].Y[1];
-      for (let i = 0; i < tray.length - 1; i++) {
-        if (t >= tray[i].t && t <= tray[i + 1].t) {
-          const alpha = (t - tray[i].t) / (tray[i + 1].t - tray[i].t || 1);
-          return tray[i].Y[1] + alpha * (tray[i + 1].Y[1] - tray[i].Y[1]);
+      const ts: number[] = [];
+      const vs: number[] = [];
+      for (const pt of tray) {
+        if (ts.length === 0 || pt.t - ts[ts.length - 1] > 1e-9) {
+          ts.push(pt.t);
+          vs.push(pt.Y[1]);
         }
       }
-      return 0;
-    };
-    const dvFn = (t: number): number => {
-      if (t < p.tr) return 0;
-      if (esConstante) return -p.a0;
-      if (p.modoTangente) return 3 * (t - (p.tr + 7.5)) ** 2;
-      return -accel(Math.max(vFn(t), 0));
-    };
+      const splV = Interpolacion.splinesCubicos(ts, vs);
+      const tFin = ts[ts.length - 1];
+      const vFin = vs[vs.length - 1];
+      const pendFin = -accel(Math.max(vFin, 0));
 
-    const refRaiz = esConstante
-      ? tTotalRef
-      : (p.modoTangente ? p.tr + 7.5 : null);
+      vFn = (t: number) => {
+        if (t <= p.tr) return p.v0;
+        if (t <= tFin) return splV.evaluar(t);
+        return vFin + pendFin * (t - tFin);
+      };
+      dvFn = (t: number) => {
+        if (t < p.tr) return 0;
+        if (t > tFin) return pendFin;
+        const eps = 1e-5;
+        const tL = Math.max(p.tr, t - eps);
+        const tR = Math.min(tFin, t + eps);
+        return (splV.evaluar(tR) - splV.evaluar(tL)) / Math.max(tR - tL, 1e-9);
+      };
+      semillaNewton = Math.max(p.tr + 0.5, tFin * 0.85);
+      secX0 = Math.max(p.tr + 0.2, tFin * 0.7);
+      secX1 = Math.max(secX0 + 0.2, tFin * 0.9);
+    }
+
+    const refRaiz = tTotalRef ?? refNumericaTStop;
     const bis = Raices.biseccion(vFn, p.tr, tMax, { tol, refAnalitica: refRaiz });
-    const newt = Raices.newtonRaphson(
-      vFn,
-      dvFn,
-      p.tr + (tMax - p.tr) * 0.35,
-      { tol, refAnalitica: refRaiz },
-    );
-    const sec = Raices.secante(vFn, p.tr + 0.2, p.tr + (tMax - p.tr) * 0.5, {
+    const newt = Raices.newtonRaphson(vFn, dvFn, semillaNewton, {
+      tol,
+      refAnalitica: refRaiz,
+    });
+    const sec = Raices.secante(vFn, secX0, secX1, {
       tol,
       refAnalitica: refRaiz,
     });
 
     const tLim = bis.convergio
       ? bis.raiz
-      : (tTotalRef || rk4.t_final || tMax);
-    const vPos = (t: number): number => Math.max(vFn(t), 0);
-    const trap = Integracion.trapecioCompuesto(vPos, 0, tLim, 64, {
-      refAnalitica: dTotalRef,
+      : (refRaiz ?? rk4.t_final ?? tMax);
+    const refIntegralFrenado = dfRef ?? refNumericaDf;
+    const vFrenadoPos = (t: number): number => Math.max(vFn(t), 0);
+
+    // Se integra la fase de frenado [tr, tLim] (donde v(t) es C²/C∞) para obtener d_f
+    // y se suma la etapa de reacción d_r = v0 * t_r para d_total.
+    const trap = Integracion.trapecioCompuesto(vFrenadoPos, p.tr, tLim, 64, {
+      refAnalitica: refIntegralFrenado,
     });
-    const simp = Integracion.simpson13Compuesto(vPos, 0, tLim, 64, {
-      refAnalitica: dTotalRef,
+    const simp = Integracion.simpson13Compuesto(vFrenadoPos, p.tr, tLim, 64, {
+      refAnalitica: refIntegralFrenado,
     });
-    const romb = Integracion.romberg(vPos, 0, tLim, {
-      tol: Math.min(tol, 1e-8),
-      refAnalitica: dTotalRef,
+    const romb = Integracion.romberg(vFrenadoPos, p.tr, tLim, {
+      tol: esConstante || esVariableLineal ? Math.min(tol, 1e-8) : Math.max(tol, 1e-5),
+      maxNivel: 10,
+      refAnalitica: refIntegralFrenado,
     });
 
-    const distTotalCalculada = simp.valor;
-    const distFrenadoCalculada = Math.max(0, distTotalCalculada - dr);
+    const distFrenadoCalculada = simp.valor;
+    const distTotalCalculada = dr + distFrenadoCalculada;
     const margen = p.d_disp - distTotalCalculada;
+
     const sens = Errores.sensibilidad(
-      dTotalRef || distTotalCalculada,
-      dr * 1.01 + ((p.v0 * 1.01) ** 2) / (2 * p.a0),
+      dTotalRef ?? distTotalCalculada,
+      dr * 1.01 + ((p.v0 * 1.01) ** 2) / (2 * Math.max(p.a0, 1e-6)),
       p.v0,
       p.v0 * 1.01,
     );
@@ -538,17 +373,20 @@ export const CasosEstudio = {
       simp,
       romb,
     ];
-    const filtradas = Array.isArray(options.metodosSeleccionados) &&
-        options.metodosSeleccionados.length > 0
-      ? todasEjecuciones.filter((m) =>
-        options.metodosSeleccionados!.includes(m.metodo)
-      )
-      : todasEjecuciones;
+    const filtradas = filtrarMetodos(todasEjecuciones, options.metodosSeleccionados);
+
+    const refTexto = refAnaliticaFn
+      ? `Analítica: t_total=${tTotalRef?.toFixed(4)} s, d_f=${dfRef?.toFixed(4)} m, d_total=${dTotalRef?.toFixed(4)} m`
+      : `Referencia numérica RK4 paso fino (h=${Math.min(0.005, p.h / 20).toFixed(4)}): t_total≈${refNumericaTStop?.toFixed(4)} s, d_f≈${refNumericaDf?.toFixed(4)} m`;
+
+    const gapVar = esVariableLineal ? p.a0 - p.kLin * p.v0 : null;
 
     return {
       caso_id: 1,
       tipo_escenario: tipo,
       parametros: p,
+      paso_usado: p.h,
+      tol_usada: tol,
       resumen_fisico: {
         tr: p.tr,
         tf: Math.max(0, tLim - p.tr),
@@ -567,15 +405,13 @@ export const CasosEstudio = {
       ejecuciones: filtradas.map((m) => ({
         ...m,
         resumen: {
-          referencia: refAnaliticaFn
-            ? `t_total=${tTotalRef?.toFixed(4)}s, d_total=${dTotalRef?.toFixed(4)}m (d_r=${dr.toFixed(2)}m + d_f=${dfRef?.toFixed(2)}m)`
-            : "Referencia numérica RK4 paso fino",
+          referencia: refTexto,
           valor: m.estado_final ?? m.raiz ?? m.valor,
           metrica_error: m.metrica_error || { sensibilidad: sens },
           interpretacion: {
             matematica: tipo === "MAL_CONDICIONADO"
-              ? "La multiplicidad de la raíz degrada la convergencia cuadrática de Newton-Raphson a lineal o la detiene al anularse la derivada; la bisección mantiene su tasa O(1/2^k)."
-              : "RK4 y Romberg alcanzan convergencia de alto orden O(h^4) con residuales y errores bajos frente a la solución analítica en dos etapas (reacción + frenado).",
+              ? `En dv/dt = −(a₀ − k·v), cuando v₀ = ${p.v0} m/s se acerca a a₀/k = ${vc.toFixed(3)} m/s, el margen a₀ − k·v₀ = ${gapVar?.toFixed(4)} tiende a 0 y la sensibilidad ∂t_f/∂v₀ = 1/(a₀−k·v₀) = ${(1 / Math.max(gapVar || 1e-6, 1e-6)).toFixed(1)} s/(m/s) crece exponencialmente. RK4, raíces e integración coinciden con la solución analítica cerrada.`
+              : "RK4 y Romberg alcanzan convergencia de alto orden O(h⁴) sobre la etapa de frenado, mientras Bisección, Newton-Raphson y Secante convergen al mismo instante v(t)=0.",
             problema: `Etapa de reacción: ${dr.toFixed(2)} m en ${p.tr.toFixed(2)} s. Etapa de frenado: ${distFrenadoCalculada.toFixed(2)} m en ${(tLim - p.tr).toFixed(2)} s. Distancia total: ${distTotalCalculada.toFixed(2)} m en ${tLim.toFixed(2)} s frente a ${p.d_disp} m disponibles (margen: ${margen.toFixed(2)} m). ${margen < 0 ? "ALERTA DE SEGURIDAD: la cabina sobrepasa la vía disponible." : "Operación segura con margen de frenado adecuado."}`,
           },
         },
@@ -586,66 +422,89 @@ export const CasosEstudio = {
   deterioroMecanico(
     tipo: EscenarioTipo = "NORMAL",
     customParams: Record<string, unknown> = {},
+    options: OpcionesSimulacion = {},
   ): SimulacionCaso {
     const presets: Record<EscenarioTipo, {
       D0: number;
       alpha: number;
       beta: number;
       D_umbral: number;
-      kappa: number;
+      epsSPD: number;
       fuente: string;
     }> = {
       NORMAL: {
         D0: 0.10,
-        alpha: 0.015,
-        beta: 0.0008,
-        D_umbral: 0.75,
-        kappa: 4.5,
-        fuente: "Analítico: D(t)=D0+αt+βt² y matriz SPD bien condicionada",
+        alpha: 0.02,
+        beta: 0.001,
+        D_umbral: 0.50,
+        epsSPD: 3.5,
+        fuente: "Analítico: D(t)=D₀+αt+βt² y matriz SPD estrictamente diagonal dominante",
       },
       ESTRES: {
-        D0: 0.25,
-        alpha: 0.045,
-        beta: 0.0035,
-        D_umbral: 0.75,
-        kappa: 35,
-        fuente: "Sintético: fatiga acelerada por sobrecarga continua",
+        D0: 0.15,
+        alpha: 0.03,
+        beta: 0.0015,
+        D_umbral: 0.50,
+        epsSPD: 2.5,
+        fuente: "Sintético: desgaste acelerado y matriz SPD más exigente (diagonal dominante)",
       },
       MAL_CONDICIONADO: {
-        D0: 0.10,
-        alpha: -0.04,
-        beta: 0.004,
-        D_umbral: 0.200001,
-        kappa: 1.5e7,
-        fuente: "Subexperimento: umbral casi tangente al vértice + matriz SPD casi singular",
+        D0: 0.499,
+        alpha: 0.0001,
+        beta: 0.000001,
+        D_umbral: 0.50,
+        epsSPD: 1e-4,
+        fuente:
+          "Subexperimento: D′(t*) pequeña (condición 1/|D′| elevada) + matriz SPD sin dominancia diagonal (κ elevado)",
       },
     };
     const p = { ...presets[tipo], ...customParams };
+    const tol = options.tol !== undefined && Number.isFinite(options.tol) && options.tol > 0
+      ? options.tol
+      : 1e-8;
 
     const f = (t: number): number => p.D0 + p.alpha * t + p.beta * t * t - p.D_umbral;
     const df = (t: number): number => p.alpha + 2 * p.beta * t;
 
-    const disc = p.alpha * p.alpha - 4 * p.beta * (p.D0 - p.D_umbral);
-    const tRef = disc >= 0 ? (-p.alpha + Math.sqrt(disc)) / (2 * p.beta) : null;
-    const bLim = tRef && tRef > 0 ? Math.max(50, Math.ceil(tRef * 1.5)) : 50;
+    let tRef: number | null = null;
+    if (p.beta === 0) {
+      tRef = p.alpha > 0 ? (p.D_umbral - p.D0) / p.alpha : null;
+    } else {
+      const disc = p.alpha * p.alpha - 4 * p.beta * (p.D0 - p.D_umbral);
+      if (disc >= 0) {
+        const r1 = (-p.alpha - Math.sqrt(disc)) / (2 * p.beta);
+        const r2 = (-p.alpha + Math.sqrt(disc)) / (2 * p.beta);
+        const pos = [r1, r2].filter((r) => r >= 0);
+        tRef = pos.length > 0 ? Math.min(...pos) : null;
+      }
+    }
 
-    const bis = Raices.biseccion(f, 0, bLim, { refAnalitica: tRef });
-    const newt = Raices.newtonRaphson(f, df, 12, { refAnalitica: tRef });
-    const sec = Raices.secante(f, 5, 20, { refAnalitica: tRef });
+    const bLim = tRef && tRef > 0 ? Math.max(50, Math.ceil(tRef * 2)) : 50;
+    const semilla = tRef && tRef > 0 ? Math.max(1, tRef * 0.7) : 10;
 
-    const eps = tipo === "MAL_CONDICIONADO"
-      ? 1e-6
-      : (tipo === "ESTRES" ? 0.5 : 3.5);
+    const bis = Raices.biseccion(f, 0, bLim, { tol, refAnalitica: tRef });
+    const newt = Raices.newtonRaphson(f, df, semilla, { tol, refAnalitica: tRef });
+    const sec = Raices.secante(f, 1, Math.min(bLim, Math.max(5, semilla * 1.3)), {
+      tol,
+      refAnalitica: tRef,
+    });
+
     const A = Array.from({ length: 4 }, (_, i) =>
-      Array.from({ length: 4 }, (_, j) => (i === j ? 1 + eps : 1)));
+      Array.from({ length: 4 }, (_, j) => (i === j ? 1 + p.epsSPD : 1)));
     const xExacta = [1, 1, 1, 1];
     const b = A.map((row) =>
       row.reduce((s, v, j) => s + v * xExacta[j], 0)
     );
-    const jac = jacobiSPD(A, b, { xRef: xExacta, maxIter: 200 });
-    const gs = gaussSeidelSPD(A, b, { xRef: xExacta, maxIter: 200 });
-    const lu = luDirecto(A, b, { xRef: xExacta });
-    const gc = gradienteConjugadoSPD(A, b, { xRef: xExacta, maxIter: 500 });
+    const kappaReal = condicionInf(A);
+
+    const jac = SistemasLineales.jacobi(A, b, { tol, xRef: xExacta, maxIter: 300 });
+    const gs = SistemasLineales.gaussSeidel(A, b, { tol, xRef: xExacta, maxIter: 300 });
+    const lu = SistemasLineales.luDirecto(A, b, { xRef: xExacta });
+    const gc = SistemasLineales.gradienteConjugadoSPD(A, b, {
+      tol,
+      xRef: xExacta,
+      maxIter: 500,
+    });
 
     const tMaxGrafico = tRef && tRef > 0
       ? Math.min(200, Math.ceil(tRef * 1.3))
@@ -659,36 +518,35 @@ export const CasosEstudio = {
       };
     });
 
-    const metodos: MetodoBruto[] = [
-      bis,
-      newt,
-      sec,
-      jac,
-      gs,
-      lu,
-      gc,
-    ];
+    const derivRaiz = tRef !== null ? Math.abs(df(tRef)) : 0;
+    const condRaiz = derivRaiz > 0 ? 1 / derivRaiz : Infinity;
+
+    const metodos: MetodoBruto[] = filtrarMetodos(
+      [bis, newt, sec, jac, gs, lu, gc],
+      options.metodosSeleccionados,
+    );
 
     return {
       caso_id: 2,
       tipo_escenario: tipo,
       parametros: p,
+      tol_usada: tol,
       fuente_datos: p.fuente,
       graficos: { curva_deterioro: curva },
       ejecuciones: metodos.map((m) => ({
         ...m,
         resumen: {
-          referencia: tRef
-            ? `t_falla=${tRef.toFixed(6)} ciclos, x*=[1,1,1,1]`
-            : "Sin raíz real (umbral no alcanzado)",
+          referencia: tRef !== null
+            ? `t*=${tRef.toFixed(6)} días (1/|D′|=${condRaiz.toFixed(2)}), x*=[1,1,1,1], κ∞(A)=${kappaReal.toExponential(2)}`
+            : "Sin raíz real positiva; x*=[1,1,1,1]",
           valor: m.raiz ?? m.solucion,
-          metrica_error: m.metrica_error || { kappa_estimado: p.kappa },
+          metrica_error: { ...m.metrica_error, kappa_inf: kappaReal },
           interpretacion: {
             matematica: tipo === "MAL_CONDICIONADO"
-              ? `El número de condición κ(A) ≈ ${p.kappa.toExponential(1)} amplifica errores numéricos en el sistema SPD; la derivada mínima D'(t*) ≈ 0 cerca del vértice causa sensibilidad extrema en la raíz.`
-              : "Newton-Raphson converge cuadráticamente en menos de 6 iteraciones con error absoluto < 10^-12. Gradiente Conjugado resuelve el sistema SPD en exactamente 3 pasos.",
-            problema: tRef
-              ? `El componente alcanza el umbral de inspección D=${p.D_umbral} en t ≈ ${tRef.toFixed(2)} unidades temporales. Se recomienda programar mantenimiento preventivo en t = ${(tRef * 0.8).toFixed(2)}.`
+              ? `D′(t*) = ${derivRaiz.toExponential(3)} produce condición absoluta 1/|D′| ≈ ${condRaiz.toFixed(1)} días por unidad de umbral. En el sistema SPD 4×4 (κ∞(A) = ${kappaReal.toExponential(2)}), al perderse la dominancia diagonal Jacobi diverge y Gauss-Seidel se ralentiza, mientras Gradiente Conjugado y LU resuelven el sistema SPD.`
+              : `Newton-Raphson y Secante convergen rápidamente a t* = ${tRef?.toFixed(6) ?? "—"} días. En el sistema SPD bien condicionado (κ∞(A) = ${kappaReal.toFixed(2)}), los cuatro métodos (Jacobi, Gauss-Seidel, LU y Gradiente Conjugado) convergen a x*=[1,1,1,1].`,
+            problema: tRef !== null
+              ? `El indicador de desgaste alcanza el umbral D=${p.D_umbral} en t* ≈ ${tRef.toFixed(2)} días. Retrasar el mantenimiento más allá de este punto incrementa la exposición operativa; se recomienda inspección preventiva antes de t ≈ ${(tRef * 0.8).toFixed(2)} días.`
               : "El nivel de desgaste no alcanza el umbral de mantenimiento en el horizonte evaluado.",
           },
         },
@@ -699,6 +557,7 @@ export const CasosEstudio = {
   oscilacionesViento(
     tipo: EscenarioTipo = "NORMAL",
     customParams: Record<string, unknown> = {},
+    options: OpcionesSimulacion = {},
   ): SimulacionCaso {
     const presets: Record<EscenarioTipo, {
       m: number;
@@ -734,7 +593,7 @@ export const CasosEstudio = {
         v0: 0,
         h: 0.05,
         tMax: 25,
-        fuente: "Sintético: ráfaga resonante ω_F = ω_0 = 2 rad/s",
+        fuente: "Sintético: ráfaga resonante ω_F = ω₀ = 2 rad/s",
       },
       MAL_CONDICIONADO: {
         m: 1,
@@ -744,12 +603,18 @@ export const CasosEstudio = {
         omegaF: 0,
         x0: 1.0,
         v0: 0,
-        h: 0.04,
+        h: 0.035,
         tMax: 2,
-        fuente: "Subexperimento: sistema rígido (stiff) k/m=2500 con paso h=0.04s",
+        fuente: "Subexperimento: sistema rígido (stiff) k/m=2500 con paso h=0.035 s",
       },
     };
     const p = { ...presets[tipo], ...customParams };
+    if (options.h !== undefined && Number.isFinite(options.h) && options.h > 0) {
+      p.h = options.h;
+    }
+    const tol = options.tol !== undefined && Number.isFinite(options.tol) && options.tol > 0
+      ? options.tol
+      : 1e-7;
 
     const F = (t: number, [x, v]: number[]): number[] => {
       const fExt = p.F0 * Math.sin(p.omegaF * t);
@@ -782,27 +647,60 @@ export const CasosEstudio = {
       refAnaliticaFn,
     });
 
-    const x2Fn = (t: number): number => {
-      const idx = Math.min(Math.floor(t / p.h), rk4.trayectoria.length - 1);
-      return rk4.trayectoria[Math.max(0, idx)].Y[0] ** 2;
-    };
-    const trap = Integracion.trapecioCompuesto(x2Fn, 0, p.tMax, 200);
-    const simp = Integracion.simpson13Compuesto(x2Fn, 0, p.tMax, 200);
-    const romb = Integracion.romberg(x2Fn, 0, p.tMax, { maxNivel: 7 });
+    // Spline C² sobre la trayectoria RK4 para integrar x(t)² con suavidad en Trapecio, Simpson y Romberg
+    const tsOsc = rk4.trayectoria.map((pt) => pt.t);
+    const xsOsc = rk4.trayectoria.map((pt) => pt.Y[0]);
+    const splX = Interpolacion.splinesCubicos(tsOsc, xsOsc);
+    const x2Fn = (t: number): number => splX.evaluar(t) ** 2;
+
+    // Referencia de alta precisión para ∫x(t)² dt
+    let refIntegral: number;
+    if (refAnaliticaFn) {
+      refIntegral = Integracion.simpson13Compuesto(
+        (t) => refAnaliticaFn(t)[0] ** 2,
+        0,
+        p.tMax,
+        2000,
+      ).valor;
+    } else {
+      const hFino = Math.min(0.005, p.h / 10);
+      const rk4Fino = EDO.rk4Clasico(F, 0, [p.x0, p.v0], p.tMax, hFino);
+      const splFino = Interpolacion.splinesCubicos(
+        rk4Fino.trayectoria.map((pt) => pt.t),
+        rk4Fino.trayectoria.map((pt) => pt.Y[0]),
+      );
+      refIntegral = Integracion.simpson13Compuesto(
+        (t) => splFino.evaluar(t) ** 2,
+        0,
+        p.tMax,
+        2000,
+      ).valor;
+    }
+
+    const trap = Integracion.trapecioCompuesto(x2Fn, 0, p.tMax, 200, {
+      refAnalitica: refIntegral,
+    });
+    const simp = Integracion.simpson13Compuesto(x2Fn, 0, p.tMax, 200, {
+      refAnalitica: refIntegral,
+    });
+    const romb = Integracion.romberg(x2Fn, 0, p.tMax, {
+      tol: Math.max(tol, Math.max(1, Math.abs(refIntegral)) * 1e-5),
+      maxNivel: 11,
+      refAnalitica: refIntegral,
+    });
 
     const ampMax = Math.max(...rk4.trayectoria.map((pt) => Math.abs(pt.Y[0])));
-    const metodos: MetodoBruto[] = [
-      rk2,
-      rk4,
-      trap,
-      simp,
-      romb,
-    ];
+    const metodos: MetodoBruto[] = filtrarMetodos(
+      [rk2, rk4, trap, simp, romb],
+      options.metodosSeleccionados,
+    );
 
     return {
       caso_id: 3,
       tipo_escenario: tipo,
       parametros: p,
+      paso_usado: p.h,
+      tol_usada: tol,
       fuente_datos: p.fuente,
       graficos: {
         oscilacion_rk4: rk4.trayectoria.map((pt) => ({
@@ -820,17 +718,17 @@ export const CasosEstudio = {
         ...m,
         resumen: {
           referencia: refAnaliticaFn
-            ? `ω0=${w0.toFixed(2)} rad/s, ζ=${zeta.toFixed(3)}`
-            : "Referencia numérica RK4",
+            ? `Analítica subamortiguada: ω₀=${w0.toFixed(2)} rad/s, ζ=${zeta.toFixed(3)}, ∫x²dt≈${refIntegral.toFixed(5)}`
+            : `Referencia numérica RK4 paso fino: ∫x²dt≈${refIntegral.toFixed(4)} m²·s`,
           valor: Array.isArray(m.estado_final)
             ? m.estado_final[0]
             : m.valor,
           metrica_error: m.metrica_error,
           interpretacion: {
             matematica: tipo === "MAL_CONDICIONADO"
-              ? "En régimen rígido (h·ω0 elevado), el método explícito RK2 exhibe inestabilidad numérica artificial, mientras que RK4 mantiene su estabilidad dentro del dominio extendido."
-              : "RK4 modela con exactitud el decaimiento subamortiguado sin deriva de fase artificial y los métodos de cuadratura integran la energía con alta fidelidad.",
-            problema: `Amplitud máxima de oscilación: ${ampMax.toFixed(3)} m; índice acumulado de vibración ∫x²dt ≈ ${simp.valor.toFixed(4)} m²·s. ${ampMax > 0.8 ? "RIESGO ESTRUCTURAL: se requiere reducir la velocidad del cable ante viento sostenido." : "Oscilación tolerable dentro del perfil estructural."}`,
+              ? `En régimen rígido (ω₀=${w0.toFixed(1)} rad/s, h·ω₀=${(p.h * w0).toFixed(2)}), el método explícito RK2 excede su región de estabilidad y diverge, mientras RK4 permanece estable y la cuadratura sobre la trayectoria spline converge.`
+              : "RK4 modela el oscilador con error de fase de orden O(h⁴) frente a RK2 O(h²); Trapecio, Simpson 1/3 y Romberg convergen consistentemente al valor de ∫x(t)² dt.",
+            problema: `Amplitud máxima de oscilación: ${ampMax.toFixed(3)} m; índice acumulado de vibración ∫x²dt ≈ ${simp.valor.toFixed(4)} m²·s. ${ampMax > 0.8 ? "RIESGO ESTRUCTURAL: la cercanía a resonancia o amplitud exige reducir la velocidad del cable ante viento sostenido." : "Oscilación tolerable dentro del perfil estructural."}`,
           },
         },
       })),
@@ -840,12 +738,15 @@ export const CasosEstudio = {
   reconstruccionSensores(
     tipo: EscenarioTipo = "NORMAL",
     customParams: Record<string, unknown> = {},
+    options: OpcionesSimulacion = {},
   ): SimulacionCaso {
     const presets: Record<EscenarioTipo, {
       nNodos: number;
       a: number;
       b: number;
-      fnTipo: "sin" | "exp_osc" | "runge";
+      fnTipo: "sin" | "runge";
+      sigma: number;
+      semilla: number | null;
       umbral: number;
       fuente: string;
     }> = {
@@ -854,39 +755,52 @@ export const CasosEstudio = {
         a: 0,
         b: Math.PI,
         fnTipo: "sin",
+        sigma: 0,
+        semilla: null,
         umbral: 0.85,
-        fuente: "Analítico: muestreo de y(t)=sin(t) con puntos ocultos de validación",
+        fuente: "Analítico: muestreo de y(t)=sin(t) sin ruido con 20 puntos ocultos",
       },
       ESTRES: {
         nNodos: 9,
         a: 0,
-        b: 4,
-        fnTipo: "exp_osc",
-        umbral: 0.5,
-        fuente: "Sintético: señal amortiguada con pérdida de paquetes intermedios",
+        b: Math.PI,
+        fnTipo: "sin",
+        sigma: 0.05,
+        semilla: 12345,
+        umbral: 0.85,
+        fuente:
+          "Sintético: señal y(t)=sin(t)+ε_i con ruido gaussiano N(0, 0.05²) reproducible (semilla 12345)",
       },
       MAL_CONDICIONADO: {
         nNodos: 13,
         a: -1,
         b: 1,
         fnTipo: "runge",
+        sigma: 0,
+        semilla: null,
         umbral: 0.5,
         fuente: "Subexperimento: Fenómeno de Runge f(t)=1/(1+25t²) en nodos equiespaciados",
       },
     };
     const p = { ...presets[tipo], ...customParams };
+    const tol = options.tol !== undefined && Number.isFinite(options.tol) && options.tol > 0
+      ? options.tol
+      : 1e-7;
 
-    const fReal = (t: number): number => {
-      if (p.fnTipo === "sin") return Math.sin(t);
-      if (p.fnTipo === "exp_osc") return Math.exp(-0.5 * t) * Math.cos(2 * t);
-      return 1 / (1 + 25 * t * t);
-    };
+    const fReal = (t: number): number =>
+      p.fnTipo === "sin" ? Math.sin(t) : 1 / (1 + 25 * t * t);
 
     const xs = Array.from(
       { length: p.nNodos },
       (_, i) => p.a + (i * (p.b - p.a)) / (p.nNodos - 1),
     );
-    const ys = xs.map(fReal);
+    const ruidos = p.sigma > 0 && p.semilla !== null
+      ? ruidoGaussianoReproducible(xs.length, p.sigma, p.semilla)
+      : Array<number>(xs.length).fill(0);
+    const ys = xs.map((t, i) => fReal(t) + ruidos[i]);
+
+    const V = xs.map((t) => xs.map((_, j) => Math.pow(t, j)));
+    const kappaV = condicionInf(V);
 
     const puntosOcultos = Array.from(
       { length: 20 },
@@ -910,18 +824,56 @@ export const CasosEstudio = {
     const errNewt = maxErr(newt.predicciones);
     const errSpl = maxErr(spl.predicciones);
 
-    const cruce = Raices.biseccion(
-      (t) => spl.evaluar(t) - p.umbral,
-      p.a,
-      p.b,
-    );
+    // Localizar el primer subintervalo con cambio de signo en [p.a, p.b] para raíces de cruce de umbral
+    const fUmbral = (t: number): number => spl.evaluar(t) - p.umbral;
+    const dfUmbral = (t: number): number => {
+      const eps = 1e-5;
+      const tL = Math.max(p.a, t - eps);
+      const tR = Math.min(p.b, t + eps);
+      return (spl.evaluar(tR) - spl.evaluar(tL)) / Math.max(tR - tL, 1e-9);
+    };
 
-    const metodos: MetodoBruto[] = [
+    let subA = p.a;
+    let subB = p.b;
+    const nScan = 200;
+    let fPrev = fUmbral(subA);
+    for (let i = 1; i <= nScan; i++) {
+      const tCur = p.a + (i * (p.b - p.a)) / nScan;
+      const fCur = fUmbral(tCur);
+      if (fPrev * fCur <= 0) {
+        subA = p.a + ((i - 1) * (p.b - p.a)) / nScan;
+        subB = tCur;
+        break;
+      }
+      fPrev = fCur;
+    }
+
+    const refCruceAnalitico = p.fnTipo === "sin" && Math.abs(p.umbral) <= 1
+      ? Math.asin(p.umbral)
+      : (p.fnTipo === "runge" && p.umbral > 0 && p.umbral <= 1
+        ? -Math.sqrt((1 / p.umbral - 1) / 25)
+        : null);
+
+    const cruceBis = Raices.biseccion(fUmbral, subA, subB, {
+      tol,
+      refAnalitica: refCruceAnalitico,
+    });
+    const cruceNewt = Raices.newtonRaphson(fUmbral, dfUmbral, (subA + subB) / 2, {
+      tol,
+      refAnalitica: refCruceAnalitico,
+    });
+    const cruceSec = Raices.secante(fUmbral, subA, subB, {
+      tol,
+      refAnalitica: refCruceAnalitico,
+    });
+
+    const metodosBase: MetodoBruto[] = [
       {
         ...lag,
         metrica_error: {
           error_max_reconstruccion: errLag,
           error_abs: errLag,
+          kappa_inf: kappaV,
         },
       },
       {
@@ -929,6 +881,7 @@ export const CasosEstudio = {
         metrica_error: {
           error_max_reconstruccion: errNewt,
           error_abs: errNewt,
+          kappa_inf: kappaV,
         },
       },
       {
@@ -936,15 +889,20 @@ export const CasosEstudio = {
         metrica_error: {
           error_max_reconstruccion: errSpl,
           error_abs: errSpl,
+          kappa_inf: kappaV,
         },
       },
-      cruce,
+      cruceBis,
+      cruceNewt,
+      cruceSec,
     ];
+    const metodos = filtrarMetodos(metodosBase, options.metodosSeleccionados);
 
     return {
       caso_id: 4,
       tipo_escenario: tipo,
       parametros: p,
+      tol_usada: tol,
       fuente_datos: p.fuente,
       graficos: {
         reconstruccion: puntosOcultos.map((t, i) => ({
@@ -963,16 +921,18 @@ export const CasosEstudio = {
       ejecuciones: metodos.map((m) => ({
         ...m,
         resumen: {
-          referencia: `Señal sintética ${p.fnTipo} en [${p.a}, ${p.b.toFixed(2)}]`,
+          referencia: `Señal sintética ${p.fnTipo} en [${p.a}, ${p.b.toFixed(2)}] · κ∞(V)=${kappaV.toExponential(2)}`,
           valor: m.raiz ?? {
             error_max: m.metrica_error?.error_max_reconstruccion,
           },
           metrica_error: m.metrica_error,
           interpretacion: {
             matematica: tipo === "MAL_CONDICIONADO"
-              ? `Fenómeno de Runge demostrado: polinomios de orden ${p.nNodos - 1} divergen fuertemente en los extremos (error máx = ${errLag.toFixed(3)}), mientras que los Splines Cúbicos permanecen estables (error máx = ${errSpl.toFixed(4)}).`
-              : "Lagrange y Newton coinciden algebraicamente con diferencias sólo a nivel de redondeo flotante. Splines Cúbicos garantizan curvatura mínima C².",
-            problema: `Reconstrucción de telemetría de sensores: Splines Cúbicos es el método recomendado para mitigar paquetes perdidos${cruce.convergio ? `; cruce de umbral (${p.umbral}) detectado en t=${cruce.raiz.toFixed(3)} s.` : "."}`,
+              ? `Fenómeno de Runge demostrado: polinomios globales de grado ${p.nNodos - 1} (κ∞(V)=${kappaV.toExponential(2)}) oscilan fuertemente en los extremos (error máx = ${errLag.toFixed(3)}), mientras los Splines Cúbicos se mantienen estables (error máx = ${errSpl.toFixed(4)}).`
+              : tipo === "ESTRES"
+              ? `Ante ruido gaussiano σ=${p.sigma}, los polinomios globales amplifican la perturbación entre nodos (error máx = ${errLag.toFixed(4)}), mientras Splines Cúbicos acota la distorsión local (error máx = ${errSpl.toFixed(4)}).`
+              : "Lagrange y Newton coinciden algebraicamente (diferencia solo por redondeo en punto flotante); Splines Cúbicos garantiza suavidad C² por tramos.",
+            problema: `Reconstrucción de telemetría de sensores: Splines Cúbicos es el método recomendado para mitigar pérdida de paquetes${cruceBis.convergio ? `; cruce del umbral (${p.umbral}) sobre la señal reconstruida detectado en t ≈ ${cruceBis.raiz.toFixed(4)} s.` : " (sin cruce de umbral en el intervalo)."}`,
           },
         },
       })),

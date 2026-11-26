@@ -6,7 +6,11 @@
  * las dos conclusiones separadas y la persistencia SQLite con prueba de tolerancia.
  */
 
-import { CasosEstudio, type SimulacionCaso } from "./casos.ts";
+import {
+  CasosEstudio,
+  type OpcionesSimulacion,
+  type SimulacionCaso,
+} from "./casos.ts";
 import {
   type FiltrosHistorial,
   PersistenciaAPI,
@@ -16,6 +20,7 @@ import type { ChartInstance, EscenarioTipo } from "./types.ts";
 let chartPrincipal: ChartInstance | null = null;
 let chartErrores: ChartInstance | null = null;
 let simulacionActual: SimulacionCaso | null = null;
+let pasoEditadoManualmente = false;
 
 function byId<T extends HTMLElement = HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
@@ -28,12 +33,37 @@ function parseEscenarioFromSelect(raw: string | undefined): EscenarioTipo {
   return "NORMAL";
 }
 
+function extraerValorNumerico(val: unknown): number[] {
+  if (typeof val === "number") return [val];
+  if (Array.isArray(val)) return val.map(Number);
+  if (val && typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    if (obj.error_max !== undefined) return [Number(obj.error_max)];
+    if (obj.x !== undefined) return [Number(obj.x)];
+  }
+  return [Number(val)];
+}
+
 export function inicializarPanelSemana2(): void {
   const btnEjecutar = byId<HTMLButtonElement>("btn-ejecutar-s2");
   const btnGuardar = byId<HTMLButtonElement>("btn-guardar-s2");
   const btnHistorial = byId<HTMLButtonElement>("btn-cargar-historial");
   const selectCaso = byId<HTMLSelectElement>("select-caso");
   const selectEscenario = byId<HTMLSelectElement>("select-escenario");
+  const inputPaso = byId<HTMLInputElement>("s2-paso");
+
+  if (inputPaso) {
+    inputPaso.addEventListener("input", () => {
+      pasoEditadoManualmente = true;
+    });
+  }
+
+  selectCaso?.addEventListener("change", () => {
+    pasoEditadoManualmente = false;
+  });
+  selectEscenario?.addEventListener("change", () => {
+    pasoEditadoManualmente = false;
+  });
 
   if (btnEjecutar) {
     btnEjecutar.addEventListener("click", () => {
@@ -96,11 +126,7 @@ export function inicializarPanelSemana2(): void {
   ejecutarYRenderizar(1, "NORMAL");
 }
 
-function leerOpcionesS2(): {
-  h?: number;
-  tol?: number;
-  metodosSeleccionados?: string[];
-} {
+function leerOpcionesS2(): OpcionesSimulacion {
   const h = Number(byId<HTMLInputElement>("s2-paso")?.value);
   const tol = Number(byId<HTMLInputElement>("s2-tol")?.value);
   const checkboxes = document.querySelectorAll<HTMLInputElement>(
@@ -111,7 +137,7 @@ function leerOpcionesS2(): {
     .map((cb) => cb.value);
 
   return {
-    h: Number.isFinite(h) && h > 0 ? h : undefined,
+    h: pasoEditadoManualmente && Number.isFinite(h) && h > 0 ? h : undefined,
     tol: Number.isFinite(tol) && tol > 0 ? tol : undefined,
     metodosSeleccionados: metodosSeleccionados.length > 0 &&
         metodosSeleccionados.length < checkboxes.length
@@ -120,7 +146,27 @@ function leerOpcionesS2(): {
   };
 }
 
-function leerParamsModulo1(): Record<string, number> | null {
+function leerParamsModulo1(tipo: EscenarioTipo): Record<string, number> | null {
+  if (tipo === "MAL_CONDICIONADO") {
+    const a0 = Number(byId<HTMLInputElement>("mal-a0")?.value);
+    const kLin = Number(byId<HTMLInputElement>("mal-k")?.value);
+    const v0 = Number(byId<HTMLInputElement>("mal-v0")?.value);
+    const tr = Number(byId<HTMLInputElement>("mal-tr")?.value);
+    const d_disp = Number(byId<HTMLInputElement>("mal-disponible")?.value);
+    if (
+      ![a0, kLin, v0, tr, d_disp].every(Number.isFinite) ||
+      a0 <= 0 ||
+      kLin <= 0 ||
+      v0 < 0 ||
+      v0 >= a0 / kLin ||
+      tr < 0 ||
+      d_disp <= 0
+    ) {
+      return null;
+    }
+    return { a0, kLin, kDrag: 0, v0, tr, d_disp };
+  }
+
   const x0 = Number(byId<HTMLInputElement>("det-x0")?.value);
   const v0 = Number(byId<HTMLInputElement>("det-v0")?.value);
   const tr = Number(byId<HTMLInputElement>("det-tr")?.value);
@@ -200,15 +246,37 @@ function leerParamsModulo4(): Record<string, number> | null {
 }
 
 function conectarBotonesModulos(): void {
+  const selSensores = byId<HTMLSelectElement>("escenario-sensores");
+  selSensores?.addEventListener("change", () => {
+    const tipo = parseEscenarioFromSelect(selSensores.value);
+    const inputN = byId<HTMLInputElement>("sen-nodos");
+    const inputU = byId<HTMLInputElement>("sen-umbral");
+    if (tipo === "NORMAL") {
+      if (inputN) inputN.value = "7";
+      if (inputU) inputU.value = "0.85";
+    } else if (tipo === "ESTRES") {
+      if (inputN) inputN.value = "9";
+      if (inputU) inputU.value = "0.85";
+    } else {
+      if (inputN) inputN.value = "13";
+      if (inputU) inputU.value = "0.5";
+    }
+  });
+
   const btnMod1 = byId("btn-s2-mod1");
   if (btnMod1) {
     btnMod1.addEventListener("click", () => {
+      pasoEditadoManualmente = false;
       const tipo = parseEscenarioFromSelect(
         byId<HTMLSelectElement>("escenario-detencion")?.value,
       );
-      const customParams = leerParamsModulo1();
+      const customParams = leerParamsModulo1(tipo);
       if (!customParams) {
-        alert("Revisa los parámetros del Módulo 1: v₀ ≥ 0, t_r ≥ 0, a > 0 y d_disponible > 0.");
+        alert(
+          tipo === "MAL_CONDICIONADO"
+            ? "Revisa los parámetros del subexperimento MAL: a₀ > 0, k > 0, 0 ≤ v₀ < a₀/k, t_r ≥ 0 y d_disponible > 0."
+            : "Revisa los parámetros del Módulo 1: v₀ ≥ 0, t_r ≥ 0, a > 0 y d_disponible > 0.",
+        );
         return;
       }
       ejecutarYRenderizar(1, tipo, customParams);
@@ -219,6 +287,7 @@ function conectarBotonesModulos(): void {
   const btnMod2 = byId("btn-s2-mod2");
   if (btnMod2) {
     btnMod2.addEventListener("click", () => {
+      pasoEditadoManualmente = false;
       const tipo = parseEscenarioFromSelect(
         byId<HTMLSelectElement>("escenario-deterioro")?.value,
       );
@@ -232,16 +301,33 @@ function conectarBotonesModulos(): void {
     });
   }
 
+  let oscEditado = false;
+  ["osc-m", "osc-c", "osc-k", "osc-f0", "osc-w", "osc-x0", "osc-v0"].forEach(
+    (id) => {
+      byId(id)?.addEventListener("input", () => {
+        oscEditado = true;
+      });
+    },
+  );
+  byId("escenario-oscilaciones")?.addEventListener("change", () => {
+    oscEditado = false;
+  });
+
   const btnMod3 = byId("btn-s2-mod3");
   if (btnMod3) {
     btnMod3.addEventListener("click", () => {
+      pasoEditadoManualmente = false;
       const tipo = parseEscenarioFromSelect(
         byId<HTMLSelectElement>("escenario-oscilaciones")?.value,
       );
-      const customParams = leerParamsModulo3();
-      if (!customParams) {
-        alert("Revisa los parámetros del Módulo 3: m > 0, c ≥ 0, k > 0, F₀ ≥ 0 y ω ≥ 0.");
-        return;
+      let customParams: Record<string, unknown> = {};
+      if (oscEditado) {
+        const leidos = leerParamsModulo3();
+        if (!leidos) {
+          alert("Revisa los parámetros del Módulo 3: m > 0, c ≥ 0, k > 0, F₀ ≥ 0 y ω ≥ 0.");
+          return;
+        }
+        customParams = leidos;
       }
       ejecutarYRenderizar(3, tipo, customParams);
       byId("panel-semana2")?.scrollIntoView({ behavior: "smooth" });
@@ -251,6 +337,7 @@ function conectarBotonesModulos(): void {
   const btnMod4 = byId("btn-s2-mod4");
   if (btnMod4) {
     btnMod4.addEventListener("click", () => {
+      pasoEditadoManualmente = false;
       const tipo = parseEscenarioFromSelect(
         byId<HTMLSelectElement>("escenario-sensores")?.value,
       );
@@ -269,7 +356,7 @@ export function ejecutarYRenderizar(
   casoId: number,
   tipo: EscenarioTipo,
   customParams: Record<string, unknown> = {},
-  customOptions: { h?: number; tol?: number; metodosSeleccionados?: string[] } | null = null,
+  customOptions: OpcionesSimulacion | null = null,
 ): SimulacionCaso {
   const selCaso = byId<HTMLSelectElement>("select-caso");
   const selEsc = byId<HTMLSelectElement>("select-escenario");
@@ -280,12 +367,21 @@ export function ejecutarYRenderizar(
 
   const mapaCasos: Record<number, () => SimulacionCaso> = {
     1: () => CasosEstudio.detencionEmergencia(tipo, customParams, opts),
-    2: () => CasosEstudio.deterioroMecanico(tipo, customParams),
-    3: () => CasosEstudio.oscilacionesViento(tipo, customParams),
-    4: () => CasosEstudio.reconstruccionSensores(tipo, customParams),
+    2: () => CasosEstudio.deterioroMecanico(tipo, customParams, opts),
+    3: () => CasosEstudio.oscilacionesViento(tipo, customParams, opts),
+    4: () => CasosEstudio.reconstruccionSensores(tipo, customParams, opts),
   };
 
   simulacionActual = (mapaCasos[casoId] || mapaCasos[1])();
+
+  const inputPaso = byId<HTMLInputElement>("s2-paso");
+  if (inputPaso && simulacionActual.paso_usado !== undefined) {
+    inputPaso.value = String(simulacionActual.paso_usado);
+  }
+  const inputTol = byId<HTMLInputElement>("s2-tol");
+  if (inputTol && customOptions?.tol !== undefined) {
+    inputTol.value = String(customOptions.tol);
+  }
 
   const badgeEstado = byId("badge-simulacion-activa");
   if (badgeEstado) {
@@ -518,7 +614,15 @@ function renderizarGraficos(sim: SimulacionCaso): void {
         label: "Lagrange",
         data: rec.map((p) => p.lagrange),
         borderColor: "#dc2626",
-        borderDash: [5, 4],
+        borderDash: [6, 4],
+        fill: false,
+      },
+      {
+        label: "Newton (Dif. Divididas)",
+        data: rec.map((p) => p.newton),
+        borderColor: "#16a34a",
+        borderDash: [2, 3],
+        pointRadius: 3,
         fill: false,
       },
     ];
@@ -683,39 +787,68 @@ export async function refrescarHistorial(): Promise<void> {
             btn.disabled = true;
             btn.textContent = "Verificando...";
             const guardada = await PersistenciaAPI.obtenerSimulacion(id);
+
+            const pasoGuardado = guardada.ejecuciones?.find(
+              (e) => e.paso !== null && e.paso !== undefined,
+            )?.paso ?? undefined;
+            const tolGuardada = guardada.ejecuciones?.find(
+              (e) => e.tolerancia !== null && e.tolerancia !== undefined,
+            )?.tolerancia ?? undefined;
+            const metodosGuardados = guardada.ejecuciones?.map((e) => e.metodo);
+
             const recalculada = ejecutarYRenderizar(
               guardada.caso_id,
               guardada.escenario_tipo,
               guardada.parametros || {},
+              {
+                h: pasoGuardado ?? undefined,
+                tol: tolGuardada ?? undefined,
+                metodosSeleccionados: metodosGuardados,
+              },
             );
 
-            const v1 = guardada.ejecuciones?.[0]?.resumen?.valor;
-            const v2 = recalculada.ejecuciones?.[0]?.resumen?.valor;
-            const extractNum = (val: unknown): unknown => {
-              if (Array.isArray(val)) return val[0];
-              if (val && typeof val === "object") {
-                const obj = val as Record<string, unknown>;
-                return obj.error_max ?? obj.x ?? 0;
+            let maxDiff = 0;
+            let todosCoinciden = true;
+            let verificados = 0;
+
+            for (const ejG of guardada.ejecuciones || []) {
+              const ejR = recalculada.ejecuciones.find(
+                (r) => r.metodo === ejG.metodo,
+              );
+              if (!ejR) {
+                todosCoinciden = false;
+                continue;
               }
-              return val;
-            };
-            const valNum1 = extractNum(v1);
-            const valNum2 = extractNum(v2);
+              const arrG = extraerValorNumerico(ejG.resumen?.valor);
+              const arrR = extraerValorNumerico(ejR.resumen?.valor);
+              const len = Math.min(arrG.length, arrR.length);
+              for (let i = 0; i < len; i++) {
+                if (Number.isNaN(arrG[i]) && Number.isNaN(arrR[i])) continue;
+                const check = PersistenciaAPI.verificarCoincidencia(
+                  arrG[i],
+                  arrR[i],
+                  1e-9,
+                );
+                verificados++;
+                if (Number.isFinite(check.diferencia)) {
+                  if (check.diferencia > maxDiff) maxDiff = check.diferencia;
+                }
+                if (!check.coincide) todosCoinciden = false;
+              }
+            }
 
-            const check = PersistenciaAPI.verificarCoincidencia(
-              valNum1,
-              valNum2,
-              1e-9,
-            );
+            const v1 = extraerValorNumerico(guardada.ejecuciones?.[0]?.resumen?.valor)[0];
+            const v2 = extraerValorNumerico(recalculada.ejecuciones?.[0]?.resumen?.valor)[0];
 
             const resultadoMsg =
               `Prueba Oficial de Reproducibilidad (Simulación #${id}):\n\n` +
               `• Módulo: ${guardada.caso_nombre}\n` +
               `• Escenario: ${guardada.escenario_tipo}\n` +
-              `• Valor guardado en SQLite: ${valNum1}\n` +
-              `• Valor recalculado ahora: ${valNum2}\n` +
-              `• Diferencia absoluta: ${check.diferencia.toExponential(4)}\n` +
-              `• Criterio de tolerancia (≤ 1e-9): ${check.coincide ? "CUMPLE (REPRODUCIBLE)" : "NO CUMPLE"}`;
+              `• Métodos verificados: ${guardada.ejecuciones?.length ?? 0} (${verificados} valores)\n` +
+              `• Primer valor guardado: ${v1}\n` +
+              `• Primer valor recalculado: ${v2}\n` +
+              `• Diferencia máxima global: ${maxDiff.toExponential(4)}\n` +
+              `• Criterio de tolerancia (≤ 1e-9): ${todosCoinciden && verificados > 0 ? "CUMPLE (REPRODUCIBLE)" : "NO CUMPLE"}`;
 
             alert(resultadoMsg);
           } catch (err) {
@@ -770,10 +903,12 @@ function compararEscenariosS2(): void {
       const ejB = simB.ejecuciones[idx];
       const errA = ejA?.metrica_error?.error_abs;
       const errB = ejB?.metrica_error?.error_abs;
+      const valA = extraerValorNumerico(ejA?.resumen?.valor)[0];
+      const valB = extraerValorNumerico(ejB?.resumen?.valor)[0];
       filas.push([
-        `${ejA.metodo} (Error Abs.)`,
-        errA !== null && errA !== undefined ? Number(errA).toExponential(3) : "—",
-        errB !== null && errB !== undefined ? Number(errB).toExponential(3) : "—",
+        `${ejA.metodo} (Valor / Error Abs.)`,
+        `${Number.isFinite(valA) ? valA.toPrecision(5) : "—"} / ${errA !== null && errA !== undefined ? Number(errA).toExponential(2) : "—"}`,
+        `${Number.isFinite(valB) ? valB.toPrecision(5) : "—"} / ${errB !== null && errB !== undefined ? Number(errB).toExponential(2) : "—"}`,
       ]);
     });
   }

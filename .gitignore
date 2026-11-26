@@ -1,5 +1,6 @@
 # Herramientas y dependencias
 .agents
+skills-lock.json
 openspec
 .wrangler
 node_modules

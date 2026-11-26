@@ -140,7 +140,7 @@
         <label>Módulo / Caso de estudio
           <select id="select-caso">
             <option value="1">1. Detención de emergencia (EDO + Integración + Raíces)</option>
-            <option value="2">2. Deterioro mecánico (Raíces + Sistemas SPD GC)</option>
+            <option value="2">2. Deterioro mecánico (Raíces + Sistemas SPD: Jacobi, GS, LU, GC)</option>
             <option value="3">3. Oscilaciones por viento (EDO RK2/RK4 + Integración)</option>
             <option value="4">4. Reconstrucción de sensores (Lagrange + Newton + Splines Cúbicos)</option>
           </select>
@@ -160,8 +160,8 @@
       <details class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 my-2.5 no-print">
         <summary class="cursor-pointer font-bold text-sm text-azul">Opciones numéricas (paso h, tolerancia y selección de métodos)</summary>
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mt-2.5">
-          <label>Paso h (EDO)<input id="s2-paso" type="number" value="0.1" min="0.001" step="any"></label>
-          <label>Tolerancia (Raíces / Romberg)<input id="s2-tol" type="number" value="0.0000001" min="1e-12" step="any"></label>
+          <label>Paso h (EDO M1 / M3)<input id="s2-paso" type="number" value="0.1" min="0.001" step="any"></label>
+          <label>Tolerancia (Raíces / Lineales / Romberg)<input id="s2-tol" type="number" value="0.0000001" min="1e-12" step="any"></label>
         </div>
         <div id="s2-filtro-metodos" class="flex flex-wrap gap-3 mt-3 text-[13px]">
           <label class="flex items-center gap-1.5 font-normal cursor-pointer"><input type="checkbox" value="Runge-Kutta 2º Orden (Heun)" checked class="w-auto m-0"> RK2 (Heun)</label>
@@ -357,7 +357,7 @@
         <thead><tr><th>Escenario</th><th>Parámetros</th><th>Propósito</th></tr></thead>
         <tbody>
           <tr><td>NORMAL</td><td>v₀=10 m/s; a=1.5 m/s²; t_r=1.0 s; d_disponible=80 m</td><td>Condición nominal.</td></tr>
-          <tr><td>ESTRÉS</td><td>v₀=14 m/s; a=1.0 m/s²; t_r=1.5 s; d_disponible=120 m</td><td>Mayor velocidad, más reacción y menor frenado.</td></tr>
+          <tr><td>ESTRÉS</td><td>v₀=14 m/s; a₀=1.0 m/s²; k_d=0.015 (en S2/S3); t_r=1.5 s; d_disponible=120 m</td><td>Mayor velocidad, más reacción, menor frenado y arrastre cuadrático.</td></tr>
           <tr><td>MAL CONDICIONADO</td><td>Modelo variable: a₀=1.5 m/s²; k=0.14 s⁻¹; v₀=10.7 m/s; v_crit=a₀/k≈10.714 m/s; t_r=1.0 s; d_disponible=500 m</td><td>Raíz casi singular: <em>v₀</em> se acerca a <em>v_crit</em> y el tiempo de detención se vuelve muy sensible. Es un subexperimento numérico, no un riesgo físico adicional.</td></tr>
         </tbody>
       </table></div>
@@ -633,7 +633,7 @@
           <div class="overflow-x-auto my-2"><table>
             <thead><tr><th>Variable</th><th>Unidad</th><th>Significado</th></tr></thead>
             <tbody>
-              <tr><td>t</td><td>s</td><td>Tiempo de muestreo en [0, π], [0, 4] o [−1, 1].</td></tr>
+              <tr><td>t</td><td>s</td><td>Tiempo de muestreo en [0, π] o [−1, 1].</td></tr>
               <tr><td>y(t)</td><td>unidad arbitraria (u.a.)</td><td>Señal sintética del sensor.</td></tr>
               <tr><td>t_i, y_i</td><td>s, u.a.</td><td>Nodos conocidos de la señal.</td></tr>
               <tr><td>t_prueba</td><td>s</td><td>Punto ocultado para medir el error de reconstrucción.</td></tr>
@@ -793,7 +793,7 @@
           <tr><td>resultado_resumen</td><td>id</td><td>ejecucion_id → ejecucion_metodo.id</td><td>referencia, valor_json, metrica_error_json, interpretacion</td></tr>
         </tbody>
       </table></div>
-      <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] my-2">Base de datos SQLite activa en <code class="font-mono">db/simtele.db</code> con integridad referencial (<code class="font-mono">ON DELETE CASCADE</code>) e índices de búsqueda rápida por fecha y escenario. Documentación y diagrama en <a href="/docs/bd/der.md" target="_blank" class="text-azul2 underline">docs/bd/der.md</a>.</p>
+      <p class="text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] my-2">Base de datos SQLite activa en <code class="font-mono">db/simtele.db</code> con integridad referencial (<code class="font-mono">ON DELETE CASCADE</code>), esquema en <code class="font-mono">db/schema.sql</code> e índices de búsqueda rápida por fecha y escenario.</p>
     </section>
 
     <!-- ============================ HISTORIAL ============================ -->
@@ -805,7 +805,7 @@
         </div>
         <button class="bg-[#566574] hover:bg-azul text-white border-0 px-4 py-2.5 rounded-[5px] font-bold cursor-pointer text-sm transition-colors" id="btn-cargar-historial">Actualizar Historial</button>
       </div>
-      <p class="my-2">Prueba obligatoria de reproducibilidad de la entrega final (Semana 3): guarda ejecuciones completas (incluidos parámetros personalizados) en la base de datos relacional SQLite (servidor <code class="font-mono">server.js</code>). Al presionar <strong>«Recuperar y Verificar»</strong>, se cargan los parámetros guardados, se repite el cálculo desde cero y se demuestra coincidencia estricta dentro de la tolerancia (≤ 10⁻⁹).</p>
+      <p class="my-2">Prueba obligatoria de reproducibilidad de la entrega final (Semana 3): guarda ejecuciones completas (incluidos parámetros personalizados) en la base de datos relacional SQLite (servidor Deno <code class="font-mono">main.ts</code>). Al presionar <strong>«Recuperar y Verificar»</strong>, se cargan los parámetros guardados, se repite el cálculo desde cero y se demuestra coincidencia estricta dentro de la tolerancia (≤ 10⁻⁹).</p>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-2.5 items-end">
         <label>Filtrar por módulo
