@@ -376,8 +376,8 @@ export const CasosEstudio = {
     const filtradas = filtrarMetodos(todasEjecuciones, options.metodosSeleccionados);
 
     const refTexto = refAnaliticaFn
-      ? `Analítica: t_total=${tTotalRef?.toFixed(4)} s, d_f=${dfRef?.toFixed(4)} m, d_total=${dTotalRef?.toFixed(4)} m`
-      : `Referencia numérica RK4 paso fino (h=${Math.min(0.005, p.h / 20).toFixed(4)}): t_total≈${refNumericaTStop?.toFixed(4)} s, d_f≈${refNumericaDf?.toFixed(4)} m`;
+      ? `Analítica: t_total=${tTotalRef?.toFixed(4)}\u00A0s, d_f=${dfRef?.toFixed(4)}\u00A0m, d_total=${dTotalRef?.toFixed(4)}\u00A0m`
+      : `Referencia numérica RK4 paso fino (h=${Math.min(0.005, p.h / 20).toFixed(4)}): t_total≈${refNumericaTStop?.toFixed(4)}\u00A0s, d_f≈${refNumericaDf?.toFixed(4)}\u00A0m`;
 
     const gapVar = esVariableLineal ? p.a0 - p.kLin * p.v0 : null;
 
@@ -410,9 +410,9 @@ export const CasosEstudio = {
           metrica_error: m.metrica_error || { sensibilidad: sens },
           interpretacion: {
             matematica: tipo === "MAL_CONDICIONADO"
-              ? `En dv/dt = −(a₀ − k·v), cuando v₀ = ${p.v0} m/s se acerca a a₀/k = ${vc.toFixed(3)} m/s, el margen a₀ − k·v₀ = ${gapVar?.toFixed(4)} tiende a 0 y la sensibilidad ∂t_f/∂v₀ = 1/(a₀−k·v₀) = ${(1 / Math.max(gapVar || 1e-6, 1e-6)).toFixed(1)} s/(m/s) crece exponencialmente. RK4, raíces e integración coinciden con la solución analítica cerrada.`
+              ? `En dv/dt = −(a₀ − k·v), cuando v₀ = ${p.v0}\u00A0m/s se acerca a a₀/k = ${vc.toFixed(3)}\u00A0m/s, el margen a₀ − k·v₀ = ${gapVar?.toFixed(4)} tiende a 0 y la sensibilidad ∂t_f/∂v₀ = 1/(a₀−k·v₀) = ${(1 / Math.max(gapVar || 1e-6, 1e-6)).toFixed(1)}\u00A0s/(m/s) crece exponencialmente. RK4, raíces e integración coinciden con la solución analítica cerrada.`
               : "RK4 y Romberg alcanzan convergencia de alto orden O(h⁴) sobre la etapa de frenado, mientras Bisección, Newton-Raphson y Secante convergen al mismo instante v(t)=0.",
-            problema: `Etapa de reacción: ${dr.toFixed(2)} m en ${p.tr.toFixed(2)} s. Etapa de frenado: ${distFrenadoCalculada.toFixed(2)} m en ${(tLim - p.tr).toFixed(2)} s. Distancia total: ${distTotalCalculada.toFixed(2)} m en ${tLim.toFixed(2)} s frente a ${p.d_disp} m disponibles (margen: ${margen.toFixed(2)} m). ${margen < 0 ? "ALERTA DE SEGURIDAD: la cabina sobrepasa la vía disponible." : "Operación segura con margen de frenado adecuado."}`,
+            problema: `Etapa de reacción: ${dr.toFixed(2)}\u00A0m en ${p.tr.toFixed(2)}\u00A0s. Etapa de frenado: ${distFrenadoCalculada.toFixed(2)}\u00A0m en ${(tLim - p.tr).toFixed(2)}\u00A0s. Distancia total: ${distTotalCalculada.toFixed(2)}\u00A0m en ${tLim.toFixed(2)}\u00A0s frente a ${p.d_disp}\u00A0m disponibles (margen: ${margen.toFixed(2)}\u00A0m). ${margen < 0 ? "ALERTA DE SEGURIDAD: la cabina sobrepasa la vía disponible." : "Operación segura con margen de frenado adecuado."}`,
           },
         },
       })),
@@ -537,16 +537,16 @@ export const CasosEstudio = {
         ...m,
         resumen: {
           referencia: tRef !== null
-            ? `t*=${tRef.toFixed(6)} días (1/|D′|=${condRaiz.toFixed(2)}), x*=[1,1,1,1], κ∞(A)=${kappaReal.toExponential(2)}`
-            : "Sin raíz real positiva; x*=[1,1,1,1]",
+            ? `t*=${tRef.toFixed(6)}\u00A0días (1/|D′|=${condRaiz.toFixed(2)}), x*=[1;1;1;1], κ∞(A)=${kappaReal.toExponential(2)}`
+            : "Sin raíz real positiva; x*=[1;1;1;1]",
           valor: m.raiz ?? m.solucion,
           metrica_error: { ...m.metrica_error, kappa_inf: kappaReal },
           interpretacion: {
             matematica: tipo === "MAL_CONDICIONADO"
-              ? `D′(t*) = ${derivRaiz.toExponential(3)} produce condición absoluta 1/|D′| ≈ ${condRaiz.toFixed(1)} días por unidad de umbral. En el sistema SPD 4×4 (κ∞(A) = ${kappaReal.toExponential(2)}), al perderse la dominancia diagonal Jacobi diverge y Gauss-Seidel se ralentiza, mientras Gradiente Conjugado y LU resuelven el sistema SPD.`
-              : `Newton-Raphson y Secante convergen rápidamente a t* = ${tRef?.toFixed(6) ?? "—"} días. En el sistema SPD bien condicionado (κ∞(A) = ${kappaReal.toFixed(2)}), los cuatro métodos (Jacobi, Gauss-Seidel, LU y Gradiente Conjugado) convergen a x*=[1,1,1,1].`,
+              ? `D′(t*) = ${derivRaiz.toExponential(3)} produce condición absoluta 1/|D′| ≈ ${condRaiz.toFixed(1)}\u00A0días por unidad de umbral. En el sistema SPD 4×4 (κ∞(A) = ${kappaReal.toExponential(2)}), al perderse la dominancia diagonal Jacobi diverge y Gauss-Seidel se ralentiza, mientras Gradiente Conjugado y LU resuelven el sistema SPD.`
+              : `Newton-Raphson y Secante convergen rápidamente a t* = ${tRef?.toFixed(6) ?? "—"}\u00A0días. En el sistema SPD bien condicionado (κ∞(A) = ${kappaReal.toFixed(2)}), los cuatro métodos (Jacobi, Gauss-Seidel, LU y Gradiente Conjugado) convergen a x*=[1;1;1;1].`,
             problema: tRef !== null
-              ? `El indicador de desgaste alcanza el umbral D=${p.D_umbral} en t* ≈ ${tRef.toFixed(2)} días. Retrasar el mantenimiento más allá de este punto incrementa la exposición operativa; se recomienda inspección preventiva antes de t ≈ ${(tRef * 0.8).toFixed(2)} días.`
+              ? `El indicador de desgaste alcanza el umbral D=${p.D_umbral} en t* ≈ ${tRef.toFixed(2)}\u00A0días. Retrasar el mantenimiento más allá de este punto incrementa la exposición operativa; se recomienda inspección preventiva antes de t ≈ ${(tRef * 0.8).toFixed(2)}\u00A0días.`
               : "El nivel de desgaste no alcanza el umbral de mantenimiento en el horizonte evaluado.",
           },
         },
@@ -718,17 +718,17 @@ export const CasosEstudio = {
         ...m,
         resumen: {
           referencia: refAnaliticaFn
-            ? `Analítica subamortiguada: ω₀=${w0.toFixed(2)} rad/s, ζ=${zeta.toFixed(3)}, ∫x²dt≈${refIntegral.toFixed(5)}`
-            : `Referencia numérica RK4 paso fino: ∫x²dt≈${refIntegral.toFixed(4)} m²·s`,
+            ? `Analítica subamortiguada: ω₀=${w0.toFixed(2)}\u00A0rad/s, ζ=${zeta.toFixed(3)}, ∫x²dt≈${refIntegral.toFixed(5)}`
+            : `Referencia numérica RK4 paso fino: ∫x²dt≈${refIntegral.toFixed(4)}\u00A0m²·s`,
           valor: Array.isArray(m.estado_final)
             ? m.estado_final[0]
             : m.valor,
           metrica_error: m.metrica_error,
           interpretacion: {
             matematica: tipo === "MAL_CONDICIONADO"
-              ? `En régimen rígido (ω₀=${w0.toFixed(1)} rad/s, h·ω₀=${(p.h * w0).toFixed(2)}), el método explícito RK2 excede su región de estabilidad y diverge, mientras RK4 permanece estable y la cuadratura sobre la trayectoria spline converge.`
+              ? `En régimen rígido (ω₀=${w0.toFixed(1)}\u00A0rad/s, h·ω₀=${(p.h * w0).toFixed(2)}), el método explícito RK2 excede su región de estabilidad y diverge, mientras RK4 permanece estable y la cuadratura sobre la trayectoria spline converge.`
               : "RK4 modela el oscilador con error de fase de orden O(h⁴) frente a RK2 O(h²); Trapecio, Simpson 1/3 y Romberg convergen consistentemente al valor de ∫x(t)² dt.",
-            problema: `Amplitud máxima de oscilación: ${ampMax.toFixed(3)} m; índice acumulado de vibración ∫x²dt ≈ ${simp.valor.toFixed(4)} m²·s. ${ampMax > 0.8 ? "RIESGO ESTRUCTURAL: la cercanía a resonancia o amplitud exige reducir la velocidad del cable ante viento sostenido." : "Oscilación tolerable dentro del perfil estructural."}`,
+            problema: `Amplitud máxima de oscilación: ${ampMax.toFixed(3)}\u00A0m; índice acumulado de vibración ∫x²dt ≈ ${simp.valor.toFixed(4)}\u00A0m²·s. ${ampMax > 0.8 ? "RIESGO ESTRUCTURAL: la cercanía a resonancia o amplitud exige reducir la velocidad del cable ante viento sostenido." : "Oscilación tolerable dentro del perfil estructural."}`,
           },
         },
       })),
@@ -932,7 +932,7 @@ export const CasosEstudio = {
               : tipo === "ESTRES"
               ? `Ante ruido gaussiano σ=${p.sigma}, los polinomios globales amplifican la perturbación entre nodos (error máx = ${errLag.toFixed(4)}), mientras Splines Cúbicos acota la distorsión local (error máx = ${errSpl.toFixed(4)}).`
               : "Lagrange y Newton coinciden algebraicamente (diferencia solo por redondeo en punto flotante); Splines Cúbicos garantiza suavidad C² por tramos.",
-            problema: `Reconstrucción de telemetría de sensores: Splines Cúbicos es el método recomendado para mitigar pérdida de paquetes${cruceBis.convergio ? `; cruce del umbral (${p.umbral}) sobre la señal reconstruida detectado en t ≈ ${cruceBis.raiz.toFixed(4)} s.` : " (sin cruce de umbral en el intervalo)."}`,
+            problema: `Reconstrucción de telemetría de sensores: Splines Cúbicos es el método recomendado para mitigar pérdida de paquetes${cruceBis.convergio ? `; cruce del umbral (${p.umbral}) sobre la señal reconstruida detectado en t ≈ ${cruceBis.raiz.toFixed(4)}\u00A0s.` : " (sin cruce de umbral en el intervalo)."}`,
           },
         },
       })),

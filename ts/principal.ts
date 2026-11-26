@@ -584,13 +584,13 @@ function renderSistemaActual(): SistemaDefinicion {
     ["κ∞(A)", fmtSig(props.kappaInf, 8)],
     ["κ₂(A)", fmtSig(props.kappa2, 8)],
     ["Interpretación", interpretarCondicion(props.kappaInf)],
-    ["Solución de referencia", `x* = [${sis.xRef.join(", ")}]`],
+    ["Solución de referencia", `x* = [${sis.xRef.join(" ; ")}]`],
   ];
   const el = $("sistema-actual");
   if (el) {
     el.innerHTML = `<p>${esc(sis.descripcion)}</p>` +
       tablaHTML(["Propiedad", "Valor"], filas) +
-      `<p class="${NOTA_CLS}">Vector b = A·x*: [${sis.b.map((v) => fmtSig(v, 8)).join(", ")}]</p>` +
+      `<p class="${NOTA_CLS}">Vector b = A·x*: [${sis.b.map((v) => fmtSig(v, 8)).join(" ; ")}]</p>` +
       matrizAumentadaHTML(sis.A, sis.b);
   }
   return sis;
@@ -606,14 +606,14 @@ function filaResultadoSistema(
   const clase = estado === "convergió" || estado === "directo"
     ? "badge ok"
     : "badge error";
+  const vecX = `<span class="mono">[${x.map((v) => fmtSig(v, 4)).join(" ; ")}]</span>`;
   return [
     metodo,
-    ...x.map((v) => fmtSig(v, 8)),
+    vecX,
     iteraciones,
-    fmtSig(resInf, 6),
-    fmtSig(eAbs, 6),
-    fmtSig(eRel, 6),
-    fmtPct(eRel, 4),
+    fmtSig(resInf, 4),
+    fmtSig(eAbs, 4),
+    fmtPct(eRel, 3),
     `<span class="${clase}">${esc(estado)}</span>`,
   ];
 }
@@ -754,10 +754,6 @@ function resolverSistemas(): void {
         "—",
         "—",
         "—",
-        "—",
-        "—",
-        "—",
-        "—",
         '<span class="badge error">pivote nulo</span>',
       ];
     }
@@ -766,12 +762,11 @@ function resolverSistemas(): void {
 
   const filaReferencia = [
     "Referencia x*",
-    ...sis.xRef.map((v) => fmtSig(v, 8)),
+    `<span class="mono">[${sis.xRef.map((v) => fmtSig(v, 4)).join(" ; ")}]</span>`,
     "—",
     "0",
     "0",
-    "0",
-    "0 %",
+    "0\u00A0%",
     '<span class="badge ok">referencia</span>',
   ];
   if (tablaSis) {

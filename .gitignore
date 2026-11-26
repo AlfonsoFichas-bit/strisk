@@ -3,6 +3,7 @@
 skills-lock.json
 openspec
 .wrangler
+.taste-skill
 node_modules
 
 # Base de datos SQLite local

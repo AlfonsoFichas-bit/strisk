@@ -55,11 +55,15 @@ const MIME_TYPES: Record<string, string> = {
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
   ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
   ".map": "application/json; charset=utf-8",
 };
 
 const DIST_ROOT = resolve("dist");
+const ASSETS_ROOT = resolve("assets");
 
 function inicializarDb(): DatabaseSync {
   mkdirSync("db", { recursive: true });
@@ -263,11 +267,30 @@ export async function handler(req: Request): Promise<Response> {
     return servirArchivo(resolve("index.html"));
   }
 
+  if (url.pathname === "/favicon.svg") {
+    const fav = resolve("favicon.svg");
+    if (existsSync(fav) && statSync(fav).isFile()) {
+      return servirArchivo(fav);
+    }
+  }
+
   if (url.pathname.startsWith("/dist/")) {
     const relPath = url.pathname.slice("/dist/".length);
     const candidate = resolve(DIST_ROOT, relPath);
     if (
       candidate.startsWith(DIST_ROOT + sep) &&
+      existsSync(candidate) &&
+      statSync(candidate).isFile()
+    ) {
+      return servirArchivo(candidate);
+    }
+  }
+
+  if (url.pathname.startsWith("/assets/")) {
+    const relPath = url.pathname.slice("/assets/".length);
+    const candidate = resolve(ASSETS_ROOT, relPath);
+    if (
+      candidate.startsWith(ASSETS_ROOT + sep) &&
       existsSync(candidate) &&
       statSync(candidate).isFile()
     ) {

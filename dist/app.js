@@ -533,7 +533,7 @@ function renderSistemaActual() {
     ],
     [
       "Soluci\xF3n de referencia",
-      `x* = [${sis.xRef.join(", ")}]`
+      `x* = [${sis.xRef.join(" ; ")}]`
     ]
   ];
   const el = $("sistema-actual");
@@ -541,7 +541,7 @@ function renderSistemaActual() {
     el.innerHTML = `<p>${esc(sis.descripcion)}</p>` + tablaHTML([
       "Propiedad",
       "Valor"
-    ], filas) + `<p class="${NOTA_CLS}">Vector b = A\xB7x*: [${sis.b.map((v) => fmtSig(v, 8)).join(", ")}]</p>` + matrizAumentadaHTML(sis.A, sis.b);
+    ], filas) + `<p class="${NOTA_CLS}">Vector b = A\xB7x*: [${sis.b.map((v) => fmtSig(v, 8)).join(" ; ")}]</p>` + matrizAumentadaHTML(sis.A, sis.b);
   }
   return sis;
 }
@@ -550,14 +550,14 @@ function filaResultadoSistema(res, sis) {
   const eAbs = errorAbsMax(x, sis.xRef);
   const eRel = errorRelMax(x, sis.xRef);
   const clase = estado === "convergi\xF3" || estado === "directo" ? "badge ok" : "badge error";
+  const vecX = `<span class="mono">[${x.map((v) => fmtSig(v, 4)).join(" ; ")}]</span>`;
   return [
     metodo,
-    ...x.map((v) => fmtSig(v, 8)),
+    vecX,
     iteraciones,
-    fmtSig(resInf, 6),
-    fmtSig(eAbs, 6),
-    fmtSig(eRel, 6),
-    fmtPct(eRel, 4),
+    fmtSig(resInf, 4),
+    fmtSig(eAbs, 4),
+    fmtPct(eRel, 3),
     `<span class="${clase}">${esc(estado)}</span>`
   ];
 }
@@ -711,10 +711,6 @@ function resolverSistemas() {
         "\u2014",
         "\u2014",
         "\u2014",
-        "\u2014",
-        "\u2014",
-        "\u2014",
-        "\u2014",
         '<span class="badge error">pivote nulo</span>'
       ];
     }
@@ -722,12 +718,11 @@ function resolverSistemas() {
   });
   const filaReferencia = [
     "Referencia x*",
-    ...sis.xRef.map((v) => fmtSig(v, 8)),
+    `<span class="mono">[${sis.xRef.map((v) => fmtSig(v, 4)).join(" ; ")}]</span>`,
     "\u2014",
     "0",
     "0",
-    "0",
-    "0 %",
+    "0\xA0%",
     '<span class="badge ok">referencia</span>'
   ];
   if (tablaSis) {
@@ -4055,7 +4050,7 @@ var CasosEstudio = {
       romb
     ];
     const filtradas = filtrarMetodos(todasEjecuciones, options.metodosSeleccionados);
-    const refTexto = refAnaliticaFn ? `Anal\xEDtica: t_total=${tTotalRef?.toFixed(4)} s, d_f=${dfRef?.toFixed(4)} m, d_total=${dTotalRef?.toFixed(4)} m` : `Referencia num\xE9rica RK4 paso fino (h=${Math.min(5e-3, p.h / 20).toFixed(4)}): t_total\u2248${refNumericaTStop?.toFixed(4)} s, d_f\u2248${refNumericaDf?.toFixed(4)} m`;
+    const refTexto = refAnaliticaFn ? `Anal\xEDtica: t_total=${tTotalRef?.toFixed(4)}\xA0s, d_f=${dfRef?.toFixed(4)}\xA0m, d_total=${dTotalRef?.toFixed(4)}\xA0m` : `Referencia num\xE9rica RK4 paso fino (h=${Math.min(5e-3, p.h / 20).toFixed(4)}): t_total\u2248${refNumericaTStop?.toFixed(4)}\xA0s, d_f\u2248${refNumericaDf?.toFixed(4)}\xA0m`;
     const gapVar = esVariableLineal ? p.a0 - p.kLin * p.v0 : null;
     return {
       caso_id: 1,
@@ -4087,8 +4082,8 @@ var CasosEstudio = {
             sensibilidad: sens
           },
           interpretacion: {
-            matematica: tipo === "MAL_CONDICIONADO" ? `En dv/dt = \u2212(a\u2080 \u2212 k\xB7v), cuando v\u2080 = ${p.v0} m/s se acerca a a\u2080/k = ${vc.toFixed(3)} m/s, el margen a\u2080 \u2212 k\xB7v\u2080 = ${gapVar?.toFixed(4)} tiende a 0 y la sensibilidad \u2202t_f/\u2202v\u2080 = 1/(a\u2080\u2212k\xB7v\u2080) = ${(1 / Math.max(gapVar || 1e-6, 1e-6)).toFixed(1)} s/(m/s) crece exponencialmente. RK4, ra\xEDces e integraci\xF3n coinciden con la soluci\xF3n anal\xEDtica cerrada.` : "RK4 y Romberg alcanzan convergencia de alto orden O(h\u2074) sobre la etapa de frenado, mientras Bisecci\xF3n, Newton-Raphson y Secante convergen al mismo instante v(t)=0.",
-            problema: `Etapa de reacci\xF3n: ${dr.toFixed(2)} m en ${p.tr.toFixed(2)} s. Etapa de frenado: ${distFrenadoCalculada.toFixed(2)} m en ${(tLim - p.tr).toFixed(2)} s. Distancia total: ${distTotalCalculada.toFixed(2)} m en ${tLim.toFixed(2)} s frente a ${p.d_disp} m disponibles (margen: ${margen.toFixed(2)} m). ${margen < 0 ? "ALERTA DE SEGURIDAD: la cabina sobrepasa la v\xEDa disponible." : "Operaci\xF3n segura con margen de frenado adecuado."}`
+            matematica: tipo === "MAL_CONDICIONADO" ? `En dv/dt = \u2212(a\u2080 \u2212 k\xB7v), cuando v\u2080 = ${p.v0}\xA0m/s se acerca a a\u2080/k = ${vc.toFixed(3)}\xA0m/s, el margen a\u2080 \u2212 k\xB7v\u2080 = ${gapVar?.toFixed(4)} tiende a 0 y la sensibilidad \u2202t_f/\u2202v\u2080 = 1/(a\u2080\u2212k\xB7v\u2080) = ${(1 / Math.max(gapVar || 1e-6, 1e-6)).toFixed(1)}\xA0s/(m/s) crece exponencialmente. RK4, ra\xEDces e integraci\xF3n coinciden con la soluci\xF3n anal\xEDtica cerrada.` : "RK4 y Romberg alcanzan convergencia de alto orden O(h\u2074) sobre la etapa de frenado, mientras Bisecci\xF3n, Newton-Raphson y Secante convergen al mismo instante v(t)=0.",
+            problema: `Etapa de reacci\xF3n: ${dr.toFixed(2)}\xA0m en ${p.tr.toFixed(2)}\xA0s. Etapa de frenado: ${distFrenadoCalculada.toFixed(2)}\xA0m en ${(tLim - p.tr).toFixed(2)}\xA0s. Distancia total: ${distTotalCalculada.toFixed(2)}\xA0m en ${tLim.toFixed(2)}\xA0s frente a ${p.d_disp}\xA0m disponibles (margen: ${margen.toFixed(2)}\xA0m). ${margen < 0 ? "ALERTA DE SEGURIDAD: la cabina sobrepasa la v\xEDa disponible." : "Operaci\xF3n segura con margen de frenado adecuado."}`
           }
         }
       }))
@@ -4222,15 +4217,15 @@ var CasosEstudio = {
       ejecuciones: metodos.map((m) => ({
         ...m,
         resumen: {
-          referencia: tRef !== null ? `t*=${tRef.toFixed(6)} d\xEDas (1/|D\u2032|=${condRaiz.toFixed(2)}), x*=[1,1,1,1], \u03BA\u221E(A)=${kappaReal.toExponential(2)}` : "Sin ra\xEDz real positiva; x*=[1,1,1,1]",
+          referencia: tRef !== null ? `t*=${tRef.toFixed(6)}\xA0d\xEDas (1/|D\u2032|=${condRaiz.toFixed(2)}), x*=[1;1;1;1], \u03BA\u221E(A)=${kappaReal.toExponential(2)}` : "Sin ra\xEDz real positiva; x*=[1;1;1;1]",
           valor: m.raiz ?? m.solucion,
           metrica_error: {
             ...m.metrica_error,
             kappa_inf: kappaReal
           },
           interpretacion: {
-            matematica: tipo === "MAL_CONDICIONADO" ? `D\u2032(t*) = ${derivRaiz.toExponential(3)} produce condici\xF3n absoluta 1/|D\u2032| \u2248 ${condRaiz.toFixed(1)} d\xEDas por unidad de umbral. En el sistema SPD 4\xD74 (\u03BA\u221E(A) = ${kappaReal.toExponential(2)}), al perderse la dominancia diagonal Jacobi diverge y Gauss-Seidel se ralentiza, mientras Gradiente Conjugado y LU resuelven el sistema SPD.` : `Newton-Raphson y Secante convergen r\xE1pidamente a t* = ${tRef?.toFixed(6) ?? "\u2014"} d\xEDas. En el sistema SPD bien condicionado (\u03BA\u221E(A) = ${kappaReal.toFixed(2)}), los cuatro m\xE9todos (Jacobi, Gauss-Seidel, LU y Gradiente Conjugado) convergen a x*=[1,1,1,1].`,
-            problema: tRef !== null ? `El indicador de desgaste alcanza el umbral D=${p.D_umbral} en t* \u2248 ${tRef.toFixed(2)} d\xEDas. Retrasar el mantenimiento m\xE1s all\xE1 de este punto incrementa la exposici\xF3n operativa; se recomienda inspecci\xF3n preventiva antes de t \u2248 ${(tRef * 0.8).toFixed(2)} d\xEDas.` : "El nivel de desgaste no alcanza el umbral de mantenimiento en el horizonte evaluado."
+            matematica: tipo === "MAL_CONDICIONADO" ? `D\u2032(t*) = ${derivRaiz.toExponential(3)} produce condici\xF3n absoluta 1/|D\u2032| \u2248 ${condRaiz.toFixed(1)}\xA0d\xEDas por unidad de umbral. En el sistema SPD 4\xD74 (\u03BA\u221E(A) = ${kappaReal.toExponential(2)}), al perderse la dominancia diagonal Jacobi diverge y Gauss-Seidel se ralentiza, mientras Gradiente Conjugado y LU resuelven el sistema SPD.` : `Newton-Raphson y Secante convergen r\xE1pidamente a t* = ${tRef?.toFixed(6) ?? "\u2014"}\xA0d\xEDas. En el sistema SPD bien condicionado (\u03BA\u221E(A) = ${kappaReal.toFixed(2)}), los cuatro m\xE9todos (Jacobi, Gauss-Seidel, LU y Gradiente Conjugado) convergen a x*=[1;1;1;1].`,
+            problema: tRef !== null ? `El indicador de desgaste alcanza el umbral D=${p.D_umbral} en t* \u2248 ${tRef.toFixed(2)}\xA0d\xEDas. Retrasar el mantenimiento m\xE1s all\xE1 de este punto incrementa la exposici\xF3n operativa; se recomienda inspecci\xF3n preventiva antes de t \u2248 ${(tRef * 0.8).toFixed(2)}\xA0d\xEDas.` : "El nivel de desgaste no alcanza el umbral de mantenimiento en el horizonte evaluado."
           }
         }
       }))
@@ -4375,12 +4370,12 @@ var CasosEstudio = {
       ejecuciones: metodos.map((m) => ({
         ...m,
         resumen: {
-          referencia: refAnaliticaFn ? `Anal\xEDtica subamortiguada: \u03C9\u2080=${w0.toFixed(2)} rad/s, \u03B6=${zeta.toFixed(3)}, \u222Bx\xB2dt\u2248${refIntegral.toFixed(5)}` : `Referencia num\xE9rica RK4 paso fino: \u222Bx\xB2dt\u2248${refIntegral.toFixed(4)} m\xB2\xB7s`,
+          referencia: refAnaliticaFn ? `Anal\xEDtica subamortiguada: \u03C9\u2080=${w0.toFixed(2)}\xA0rad/s, \u03B6=${zeta.toFixed(3)}, \u222Bx\xB2dt\u2248${refIntegral.toFixed(5)}` : `Referencia num\xE9rica RK4 paso fino: \u222Bx\xB2dt\u2248${refIntegral.toFixed(4)}\xA0m\xB2\xB7s`,
           valor: Array.isArray(m.estado_final) ? m.estado_final[0] : m.valor,
           metrica_error: m.metrica_error,
           interpretacion: {
-            matematica: tipo === "MAL_CONDICIONADO" ? `En r\xE9gimen r\xEDgido (\u03C9\u2080=${w0.toFixed(1)} rad/s, h\xB7\u03C9\u2080=${(p.h * w0).toFixed(2)}), el m\xE9todo expl\xEDcito RK2 excede su regi\xF3n de estabilidad y diverge, mientras RK4 permanece estable y la cuadratura sobre la trayectoria spline converge.` : "RK4 modela el oscilador con error de fase de orden O(h\u2074) frente a RK2 O(h\xB2); Trapecio, Simpson 1/3 y Romberg convergen consistentemente al valor de \u222Bx(t)\xB2 dt.",
-            problema: `Amplitud m\xE1xima de oscilaci\xF3n: ${ampMax.toFixed(3)} m; \xEDndice acumulado de vibraci\xF3n \u222Bx\xB2dt \u2248 ${simp.valor.toFixed(4)} m\xB2\xB7s. ${ampMax > 0.8 ? "RIESGO ESTRUCTURAL: la cercan\xEDa a resonancia o amplitud exige reducir la velocidad del cable ante viento sostenido." : "Oscilaci\xF3n tolerable dentro del perfil estructural."}`
+            matematica: tipo === "MAL_CONDICIONADO" ? `En r\xE9gimen r\xEDgido (\u03C9\u2080=${w0.toFixed(1)}\xA0rad/s, h\xB7\u03C9\u2080=${(p.h * w0).toFixed(2)}), el m\xE9todo expl\xEDcito RK2 excede su regi\xF3n de estabilidad y diverge, mientras RK4 permanece estable y la cuadratura sobre la trayectoria spline converge.` : "RK4 modela el oscilador con error de fase de orden O(h\u2074) frente a RK2 O(h\xB2); Trapecio, Simpson 1/3 y Romberg convergen consistentemente al valor de \u222Bx(t)\xB2 dt.",
+            problema: `Amplitud m\xE1xima de oscilaci\xF3n: ${ampMax.toFixed(3)}\xA0m; \xEDndice acumulado de vibraci\xF3n \u222Bx\xB2dt \u2248 ${simp.valor.toFixed(4)}\xA0m\xB2\xB7s. ${ampMax > 0.8 ? "RIESGO ESTRUCTURAL: la cercan\xEDa a resonancia o amplitud exige reducir la velocidad del cable ante viento sostenido." : "Oscilaci\xF3n tolerable dentro del perfil estructural."}`
           }
         }
       }))
@@ -4552,7 +4547,7 @@ var CasosEstudio = {
           metrica_error: m.metrica_error,
           interpretacion: {
             matematica: tipo === "MAL_CONDICIONADO" ? `Fen\xF3meno de Runge demostrado: polinomios globales de grado ${p.nNodos - 1} (\u03BA\u221E(V)=${kappaV.toExponential(2)}) oscilan fuertemente en los extremos (error m\xE1x = ${errLag.toFixed(3)}), mientras los Splines C\xFAbicos se mantienen estables (error m\xE1x = ${errSpl.toFixed(4)}).` : tipo === "ESTRES" ? `Ante ruido gaussiano \u03C3=${p.sigma}, los polinomios globales amplifican la perturbaci\xF3n entre nodos (error m\xE1x = ${errLag.toFixed(4)}), mientras Splines C\xFAbicos acota la distorsi\xF3n local (error m\xE1x = ${errSpl.toFixed(4)}).` : "Lagrange y Newton coinciden algebraicamente (diferencia solo por redondeo en punto flotante); Splines C\xFAbicos garantiza suavidad C\xB2 por tramos.",
-            problema: `Reconstrucci\xF3n de telemetr\xEDa de sensores: Splines C\xFAbicos es el m\xE9todo recomendado para mitigar p\xE9rdida de paquetes${cruceBis.convergio ? `; cruce del umbral (${p.umbral}) sobre la se\xF1al reconstruida detectado en t \u2248 ${cruceBis.raiz.toFixed(4)} s.` : " (sin cruce de umbral en el intervalo)."}`
+            problema: `Reconstrucci\xF3n de telemetr\xEDa de sensores: Splines C\xFAbicos es el m\xE9todo recomendado para mitigar p\xE9rdida de paquetes${cruceBis.convergio ? `; cruce del umbral (${p.umbral}) sobre la se\xF1al reconstruida detectado en t \u2248 ${cruceBis.raiz.toFixed(4)}\xA0s.` : " (sin cruce de umbral en el intervalo)."}`
           }
         }
       }))
@@ -4685,8 +4680,17 @@ var chartPrincipal = null;
 var chartErrores = null;
 var simulacionActual = null;
 var pasoEditadoManualmente = false;
+var oscEditadoManualmente = false;
 function byId(id) {
   return document.getElementById(id);
+}
+function animarPanelSuave(el) {
+  if (!el) return;
+  const jq = window.jQuery || window.$;
+  if (jq) {
+    jq(el).hide();
+    jq(el).fadeIn(180);
+  }
 }
 function parseEscenarioFromSelect(raw) {
   const esc2 = (raw || "NORMAL").toUpperCase();
@@ -4712,6 +4716,321 @@ function extraerValorNumerico(val) {
     Number(val)
   ];
 }
+function mostrarBannerEstado(id, mensajeHTML, tipo = "info") {
+  const el = byId(id);
+  if (!el) return;
+  el.className = `sim-banner sim-banner--${tipo}`;
+  el.innerHTML = mensajeHTML;
+  el.hidden = false;
+  animarPanelSuave(el);
+}
+function sincronizarVisibilidadModulo(casoId) {
+  for (let i = 1; i <= 4; i++) {
+    const tab = byId(`tab-sim-mod-${i}`);
+    const params = byId(`params-mod-${i}`);
+    const info = byId(`info-mod-${i}`);
+    const analisis = byId(`analisis-s1-mod-${i}`);
+    const activo = i === casoId;
+    if (tab) {
+      tab.setAttribute("aria-selected", String(activo));
+    }
+    if (params) {
+      params.hidden = !activo;
+      if (activo) animarPanelSuave(params);
+    }
+    if (info) {
+      info.hidden = !activo;
+    }
+    if (analisis) {
+      analisis.hidden = !activo;
+    }
+  }
+}
+function sincronizarSubpanelM1(tipo) {
+  const bloqueConst = byId("m1-campos-constante");
+  const bloqueMal = byId("m1-campos-mal");
+  const esMal = tipo === "MAL_CONDICIONADO";
+  if (bloqueConst) bloqueConst.hidden = esMal;
+  if (bloqueMal) bloqueMal.hidden = !esMal;
+}
+function cargarPresetsEnInputs(casoId, tipo) {
+  const setInput = (id, val) => {
+    const el = byId(id);
+    if (el) el.value = String(val);
+  };
+  if (casoId === 1) {
+    sincronizarSubpanelM1(tipo);
+    const selS1 = byId("escenario-detencion");
+    if (selS1) {
+      selS1.value = tipo === "MAL_CONDICIONADO" ? "mal" : tipo === "ESTRES" ? "estres" : "normal";
+    }
+    if (tipo === "NORMAL") {
+      setInput("det-x0", 0);
+      setInput("det-v0", 10);
+      setInput("det-tr", 1);
+      setInput("det-a", 1.5);
+      setInput("det-disponible", 80);
+    } else if (tipo === "ESTRES") {
+      setInput("det-x0", 0);
+      setInput("det-v0", 14);
+      setInput("det-tr", 1.5);
+      setInput("det-a", 1);
+      setInput("det-disponible", 120);
+    } else {
+      setInput("mal-a0", 1.5);
+      setInput("mal-k", 0.14);
+      setInput("mal-v0", 10.7);
+      setInput("mal-tr", 1);
+      setInput("mal-disponible", 500);
+    }
+  } else if (casoId === 2) {
+    const selS1 = byId("escenario-deterioro");
+    if (selS1) {
+      selS1.value = tipo === "MAL_CONDICIONADO" ? "mal" : tipo === "ESTRES" ? "estres" : "normal";
+      selS1.dispatchEvent(new Event("change"));
+    }
+    if (tipo === "NORMAL") {
+      setInput("der-d0", 0.1);
+      setInput("der-alpha", 0.02);
+      setInput("der-beta", 1e-3);
+      setInput("der-umbral", 0.5);
+    } else if (tipo === "ESTRES") {
+      setInput("der-d0", 0.15);
+      setInput("der-alpha", 0.03);
+      setInput("der-beta", 15e-4);
+      setInput("der-umbral", 0.5);
+    } else {
+      setInput("der-d0", 0.499);
+      setInput("der-alpha", 1e-4);
+      setInput("der-beta", 1e-6);
+      setInput("der-umbral", 0.5);
+    }
+  } else if (casoId === 3) {
+    oscEditadoManualmente = false;
+    const selS1 = byId("escenario-oscilaciones");
+    if (selS1) {
+      selS1.value = tipo === "MAL_CONDICIONADO" ? "mal" : tipo === "ESTRES" ? "estres" : "normal";
+    }
+    if (tipo === "NORMAL") {
+      setInput("osc-m", 100);
+      setInput("osc-c", 20);
+      setInput("osc-k", 400);
+      setInput("osc-f0", 0);
+      setInput("osc-w", 0);
+      setInput("osc-x0", 0.5);
+      setInput("osc-v0", 0);
+    } else if (tipo === "ESTRES") {
+      setInput("osc-m", 100);
+      setInput("osc-c", 10);
+      setInput("osc-k", 400);
+      setInput("osc-f0", 350);
+      setInput("osc-w", 2);
+      setInput("osc-x0", 0.1);
+      setInput("osc-v0", 0);
+    } else {
+      setInput("osc-m", 1);
+      setInput("osc-c", 5);
+      setInput("osc-k", 2500);
+      setInput("osc-f0", 0);
+      setInput("osc-w", 0);
+      setInput("osc-x0", 1);
+      setInput("osc-v0", 0);
+    }
+  } else if (casoId === 4) {
+    const selS1 = byId("escenario-sensores");
+    if (selS1) {
+      selS1.value = tipo === "MAL_CONDICIONADO" ? "mal" : tipo === "ESTRES" ? "estres" : "normal";
+      selS1.dispatchEvent(new Event("change"));
+    }
+    if (tipo === "NORMAL") {
+      setInput("sen-nodos", 7);
+      setInput("sen-umbral", 0.85);
+    } else if (tipo === "ESTRES") {
+      setInput("sen-nodos", 9);
+      setInput("sen-umbral", 0.85);
+    } else {
+      setInput("sen-nodos", 13);
+      setInput("sen-umbral", 0.5);
+    }
+  }
+}
+function restaurarParametrosEnInputs(casoId, tipo, params) {
+  cargarPresetsEnInputs(casoId, tipo);
+  const setIf = (id, key) => {
+    if (params[key] !== void 0 && params[key] !== null) {
+      const el = byId(id);
+      if (el) el.value = String(params[key]);
+    }
+  };
+  if (casoId === 1) {
+    if (tipo === "MAL_CONDICIONADO") {
+      setIf("mal-a0", "a0");
+      setIf("mal-k", "kLin");
+      setIf("mal-v0", "v0");
+      setIf("mal-tr", "tr");
+      setIf("mal-disponible", "d_disp");
+    } else {
+      setIf("det-x0", "x0");
+      setIf("det-v0", "v0");
+      setIf("det-tr", "tr");
+      setIf("det-a", "a0");
+      setIf("det-disponible", "d_disp");
+    }
+  } else if (casoId === 2) {
+    setIf("der-d0", "D0");
+    setIf("der-alpha", "alpha");
+    setIf("der-beta", "beta");
+    setIf("der-umbral", "D_umbral");
+  } else if (casoId === 3) {
+    setIf("osc-m", "m");
+    setIf("osc-c", "c");
+    setIf("osc-k", "k");
+    setIf("osc-f0", "F0");
+    setIf("osc-w", "omegaF");
+    setIf("osc-x0", "x0");
+    setIf("osc-v0", "v0");
+  } else if (casoId === 4) {
+    setIf("sen-nodos", "nNodos");
+    setIf("sen-umbral", "umbral");
+  }
+}
+function leerParamsModuloActivo(casoId, tipo) {
+  if (casoId === 1) {
+    if (tipo === "MAL_CONDICIONADO") {
+      const a02 = Number(byId("mal-a0")?.value);
+      const kLin = Number(byId("mal-k")?.value);
+      const v02 = Number(byId("mal-v0")?.value);
+      const tr2 = Number(byId("mal-tr")?.value);
+      const d_disp2 = Number(byId("mal-disponible")?.value);
+      if (![
+        a02,
+        kLin,
+        v02,
+        tr2,
+        d_disp2
+      ].every(Number.isFinite) || a02 <= 0 || kLin <= 0 || v02 < 0 || v02 >= a02 / kLin || tr2 < 0 || d_disp2 <= 0) {
+        return {
+          ok: false,
+          error: "Revisa los par\xE1metros del subexperimento MAL: a\u2080 > 0, k > 0, 0 \u2264 v\u2080 < a\u2080/k, t_r \u2265 0 y d_disponible > 0."
+        };
+      }
+      return {
+        ok: true,
+        params: {
+          a0: a02,
+          kLin,
+          kDrag: 0,
+          v0: v02,
+          tr: tr2,
+          d_disp: d_disp2
+        }
+      };
+    }
+    const x0 = Number(byId("det-x0")?.value);
+    const v0 = Number(byId("det-v0")?.value);
+    const tr = Number(byId("det-tr")?.value);
+    const a0 = Number(byId("det-a")?.value);
+    const d_disp = Number(byId("det-disponible")?.value);
+    if (![
+      x0,
+      v0,
+      tr,
+      a0,
+      d_disp
+    ].every(Number.isFinite) || v0 < 0 || tr < 0 || a0 <= 0 || d_disp <= 0) {
+      return {
+        ok: false,
+        error: "Revisa los par\xE1metros del M\xF3dulo 1: v\u2080 \u2265 0, t_r \u2265 0, a\u2080 > 0 y d_disponible > 0."
+      };
+    }
+    return {
+      ok: true,
+      params: {
+        x0,
+        v0,
+        tr,
+        a0,
+        d_disp
+      }
+    };
+  }
+  if (casoId === 2) {
+    const D0 = Number(byId("der-d0")?.value);
+    const alpha = Number(byId("der-alpha")?.value);
+    const beta = Number(byId("der-beta")?.value);
+    const D_umbral = Number(byId("der-umbral")?.value);
+    if (![
+      D0,
+      alpha,
+      beta,
+      D_umbral
+    ].every(Number.isFinite) || D0 < 0 || alpha < 0 || beta < 0 || D_umbral <= 0) {
+      return {
+        ok: false,
+        error: "Revisa los par\xE1metros del M\xF3dulo 2: D\u2080 \u2265 0, \u03B1 \u2265 0, \u03B2 \u2265 0 y D_umbral > 0."
+      };
+    }
+    return {
+      ok: true,
+      params: {
+        D0,
+        alpha,
+        beta,
+        D_umbral
+      }
+    };
+  }
+  if (casoId === 3) {
+    const m = Number(byId("osc-m")?.value);
+    const c = Number(byId("osc-c")?.value);
+    const k = Number(byId("osc-k")?.value);
+    const F0 = Number(byId("osc-f0")?.value);
+    const omegaF = Number(byId("osc-w")?.value);
+    const x0 = Number(byId("osc-x0")?.value);
+    const v0 = Number(byId("osc-v0")?.value);
+    if (![
+      m,
+      c,
+      k,
+      F0,
+      omegaF,
+      x0,
+      v0
+    ].every(Number.isFinite) || m <= 0 || c < 0 || k <= 0 || F0 < 0 || omegaF < 0) {
+      return {
+        ok: false,
+        error: "Revisa los par\xE1metros del M\xF3dulo 3: m > 0, c \u2265 0, k > 0, F\u2080 \u2265 0 y \u03C9 \u2265 0."
+      };
+    }
+    return {
+      ok: true,
+      params: oscEditadoManualmente ? {
+        m,
+        c,
+        k,
+        F0,
+        omegaF,
+        x0,
+        v0
+      } : {}
+    };
+  }
+  const nNodos = Number(byId("sen-nodos")?.value);
+  const umbral = Number(byId("sen-umbral")?.value);
+  if (!Number.isInteger(nNodos) || nNodos < 3 || nNodos > 25 || !Number.isFinite(umbral)) {
+    return {
+      ok: false,
+      error: "Revisa los par\xE1metros del M\xF3dulo 4: Nodos N entero entre 3 y 25, y umbral num\xE9rico."
+    };
+  }
+  return {
+    ok: true,
+    params: {
+      nNodos,
+      umbral
+    }
+  };
+}
 function inicializarPanelSemana2() {
   const btnEjecutar = byId("btn-ejecutar-s2");
   const btnGuardar = byId("btn-guardar-s2");
@@ -4719,69 +5038,184 @@ function inicializarPanelSemana2() {
   const selectCaso = byId("select-caso");
   const selectEscenario = byId("select-escenario");
   const inputPaso = byId("s2-paso");
-  if (inputPaso) {
-    inputPaso.addEventListener("input", () => {
-      pasoEditadoManualmente = true;
+  inputPaso?.addEventListener("input", () => {
+    pasoEditadoManualmente = true;
+  });
+  [
+    "osc-m",
+    "osc-c",
+    "osc-k",
+    "osc-f0",
+    "osc-w",
+    "osc-x0",
+    "osc-v0"
+  ].forEach((id) => {
+    byId(id)?.addEventListener("input", () => {
+      oscEditadoManualmente = true;
+    });
+  });
+  for (let i = 1; i <= 4; i++) {
+    byId(`tab-sim-mod-${i}`)?.addEventListener("click", () => {
+      pasoEditadoManualmente = false;
+      if (selectCaso) selectCaso.value = String(i);
+      const tipo = selectEscenario?.value || "NORMAL";
+      sincronizarVisibilidadModulo(i);
+      cargarPresetsEnInputs(i, tipo);
+      ejecutarYRenderizar(i, tipo);
     });
   }
+  document.querySelectorAll("[data-cargar-modulo]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const casoId = Number(btn.dataset.cargarModulo || 1);
+      pasoEditadoManualmente = false;
+      if (selectCaso) selectCaso.value = String(casoId);
+      const tipo = selectEscenario?.value || "NORMAL";
+      sincronizarVisibilidadModulo(casoId);
+      cargarPresetsEnInputs(casoId, tipo);
+      ejecutarYRenderizar(casoId, tipo);
+      byId("simulador")?.scrollIntoView({
+        behavior: "smooth"
+      });
+    });
+  });
   selectCaso?.addEventListener("change", () => {
     pasoEditadoManualmente = false;
+    const casoId = Number(selectCaso.value || 1);
+    const tipo = selectEscenario?.value || "NORMAL";
+    sincronizarVisibilidadModulo(casoId);
+    cargarPresetsEnInputs(casoId, tipo);
+    ejecutarYRenderizar(casoId, tipo);
   });
   selectEscenario?.addEventListener("change", () => {
     pasoEditadoManualmente = false;
+    const casoId = Number(selectCaso?.value || 1);
+    const tipo = selectEscenario.value || "NORMAL";
+    cargarPresetsEnInputs(casoId, tipo);
+    ejecutarYRenderizar(casoId, tipo);
   });
-  if (btnEjecutar) {
-    btnEjecutar.addEventListener("click", () => {
-      const casoId = Number(selectCaso ? selectCaso.value : 1);
-      const tipo = selectEscenario ? selectEscenario.value : "NORMAL";
-      ejecutarYRenderizar(casoId, tipo);
-    });
-  }
-  if (btnGuardar) {
-    btnGuardar.addEventListener("click", async () => {
-      if (!simulacionActual) {
-        alert("Primero ejecuta una simulaci\xF3n antes de guardarla.");
-        return;
-      }
-      btnGuardar.disabled = true;
-      btnGuardar.textContent = "Guardando en SQLite...";
-      try {
-        const resp = await PersistenciaAPI.guardarSimulacion(simulacionActual);
-        const modo = resp.modo === "localStorage" ? "Almacenamiento Local (offline)" : "SQLite (db/simtele.db)";
-        alert(`\xA1Simulaci\xF3n guardada con \xE9xito!
-ID #${resp.simulacion_id} en ${modo}`);
-        await refrescarHistorial();
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        alert("Error guardando simulaci\xF3n: " + msg);
-      } finally {
-        btnGuardar.disabled = false;
-        btnGuardar.textContent = "Guardar en Base de Datos";
+  const btnOpciones = byId("btn-toggle-opciones");
+  const panelOpciones = byId("panel-opciones-num");
+  if (btnOpciones && panelOpciones) {
+    btnOpciones.addEventListener("click", () => {
+      const expanded = btnOpciones.getAttribute("aria-expanded") === "true";
+      btnOpciones.setAttribute("aria-expanded", String(!expanded));
+      const jq = window.jQuery || window.$;
+      if (jq) {
+        if (panelOpciones.hidden) {
+          panelOpciones.hidden = false;
+          jq(panelOpciones).hide();
+        }
+        jq(panelOpciones).slideToggle(180);
+      } else {
+        panelOpciones.hidden = expanded;
       }
     });
   }
-  if (btnHistorial) {
-    btnHistorial.addEventListener("click", () => {
-      void refrescarHistorial();
-    });
-  }
-  const btnFiltrarHistorial = byId("btn-filtrar-historial");
-  if (btnFiltrarHistorial) {
-    btnFiltrarHistorial.addEventListener("click", () => {
-      void refrescarHistorial();
-    });
-  }
-  const btnImprimir = byId("btn-imprimir-s2");
-  if (btnImprimir) {
-    btnImprimir.addEventListener("click", () => window.print());
-  }
-  const btnCompararS2 = byId("btn-comparar-s2");
-  if (btnCompararS2) {
-    btnCompararS2.addEventListener("click", compararEscenariosS2);
-  }
+  btnEjecutar?.addEventListener("click", () => {
+    const casoId = Number(selectCaso?.value || 1);
+    const tipo = selectEscenario?.value || "NORMAL";
+    const lectura = leerParamsModuloActivo(casoId, tipo);
+    if (!lectura.ok) {
+      mostrarBannerEstado("banner-simulador", lectura.error, "error");
+      return;
+    }
+    const banner = byId("banner-simulador");
+    if (banner) banner.hidden = true;
+    ejecutarYRenderizar(casoId, tipo, lectura.params);
+  });
+  btnGuardar?.addEventListener("click", async () => {
+    if (!simulacionActual) {
+      mostrarBannerEstado("banner-simulador", "Primero ejecuta una simulaci\xF3n antes de guardarla.", "error");
+      return;
+    }
+    btnGuardar.disabled = true;
+    const textoPrev = btnGuardar.textContent;
+    btnGuardar.textContent = "Guardando...";
+    try {
+      const resp = await PersistenciaAPI.guardarSimulacion(simulacionActual);
+      const modo = resp.modo === "localStorage" ? "Almacenamiento local (offline)" : "SQLite (db/simtele.db)";
+      mostrarBannerEstado("banner-simulador", `Simulaci\xF3n guardada con \xE9xito: <strong>#${resp.simulacion_id}</strong> en ${modo}.`, "ok");
+      await refrescarHistorial();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      mostrarBannerEstado("banner-simulador", `Error al guardar simulaci\xF3n: ${msg}`, "error");
+    } finally {
+      btnGuardar.disabled = false;
+      btnGuardar.textContent = textoPrev || "Guardar en SQLite";
+    }
+  });
+  btnHistorial?.addEventListener("click", () => {
+    void refrescarHistorial();
+  });
+  byId("btn-filtrar-historial")?.addEventListener("click", () => {
+    void refrescarHistorial();
+  });
+  byId("btn-imprimir-s2")?.addEventListener("click", () => window.print());
+  byId("btn-comparar-s2")?.addEventListener("click", compararEscenariosS2);
+  byId("tab-res-comparar")?.addEventListener("click", () => {
+    compararEscenariosS2();
+  });
+  byId("tab-res-graficos")?.addEventListener("click", () => {
+    setTimeout(() => {
+      chartPrincipal?.resize?.();
+      chartErrores?.resize?.();
+    }, 50);
+  });
+  window.addEventListener("resize", () => {
+    chartPrincipal?.resize?.();
+    chartErrores?.resize?.();
+  }, {
+    passive: true
+  });
+  configurarNavActiva();
   conectarBotonesModulos();
+  sincronizarVisibilidadModulo(1);
+  cargarPresetsEnInputs(1, "NORMAL");
   void refrescarHistorial();
   ejecutarYRenderizar(1, "NORMAL");
+}
+function configurarNavActiva() {
+  const navLinks = Array.from(document.querySelectorAll("header.nav .nav__link[href^='#']"));
+  if (!navLinks.length) return;
+  const mapSec = /* @__PURE__ */ new Map();
+  for (const link of navLinks) {
+    const id = (link.getAttribute("href") || "").slice(1);
+    const sec = id ? document.getElementById(id) : null;
+    if (sec) mapSec.set(sec, link);
+  }
+  if (!mapSec.size) return;
+  const marcar = (activo) => {
+    for (const l of navLinks) {
+      if (l === activo) l.setAttribute("aria-current", "page");
+      else l.removeAttribute("aria-current");
+    }
+  };
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => {
+      const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+      if (visible.length) {
+        const link = mapSec.get(visible[0].target) || null;
+        if (link) marcar(link);
+      }
+    }, {
+      threshold: [
+        0.25,
+        0.55
+      ]
+    });
+    mapSec.forEach((_, sec) => io.observe(sec));
+  }
+  window.addEventListener("scroll", () => {
+    const y = window.scrollY + window.innerHeight * 0.35;
+    let chosen = null;
+    mapSec.forEach((link, sec) => {
+      const top = sec.offsetTop;
+      if (y >= top) chosen = link;
+    });
+    marcar(chosen);
+  }, {
+    passive: true
+  });
 }
 function leerOpcionesS2() {
   const h = Number(byId("s2-paso")?.value);
@@ -4794,232 +5228,20 @@ function leerOpcionesS2() {
     metodosSeleccionados: metodosSeleccionados.length > 0 && metodosSeleccionados.length < checkboxes.length ? metodosSeleccionados : void 0
   };
 }
-function leerParamsModulo1(tipo) {
-  if (tipo === "MAL_CONDICIONADO") {
-    const a02 = Number(byId("mal-a0")?.value);
-    const kLin = Number(byId("mal-k")?.value);
-    const v02 = Number(byId("mal-v0")?.value);
-    const tr2 = Number(byId("mal-tr")?.value);
-    const d_disp2 = Number(byId("mal-disponible")?.value);
-    if (![
-      a02,
-      kLin,
-      v02,
-      tr2,
-      d_disp2
-    ].every(Number.isFinite) || a02 <= 0 || kLin <= 0 || v02 < 0 || v02 >= a02 / kLin || tr2 < 0 || d_disp2 <= 0) {
-      return null;
-    }
-    return {
-      a0: a02,
-      kLin,
-      kDrag: 0,
-      v0: v02,
-      tr: tr2,
-      d_disp: d_disp2
-    };
-  }
-  const x0 = Number(byId("det-x0")?.value);
-  const v0 = Number(byId("det-v0")?.value);
-  const tr = Number(byId("det-tr")?.value);
-  const a0 = Number(byId("det-a")?.value);
-  const d_disp = Number(byId("det-disponible")?.value);
-  if (![
-    x0,
-    v0,
-    tr,
-    a0,
-    d_disp
-  ].every(Number.isFinite) || v0 < 0 || tr < 0 || a0 <= 0 || d_disp <= 0) {
-    return null;
-  }
-  return {
-    x0,
-    v0,
-    tr,
-    a0,
-    d_disp
-  };
-}
-function leerParamsModulo2() {
-  const raw = [
-    "der-d0",
-    "der-alpha",
-    "der-beta",
-    "der-umbral"
-  ].map((id) => byId(id)?.value ?? "");
-  if (raw.some((v) => v.trim() === "")) return null;
-  const [D0, alpha, beta, D_umbral] = raw.map(Number);
-  if (![
-    D0,
-    alpha,
-    beta,
-    D_umbral
-  ].every(Number.isFinite) || D0 < 0 || alpha < 0 || beta < 0 || D_umbral <= 0) {
-    return null;
-  }
-  return {
-    D0,
-    alpha,
-    beta,
-    D_umbral
-  };
-}
-function leerParamsModulo3() {
-  const raw = [
-    "osc-m",
-    "osc-c",
-    "osc-k",
-    "osc-f0",
-    "osc-w",
-    "osc-x0",
-    "osc-v0"
-  ].map((id) => byId(id)?.value ?? "");
-  if (raw.some((v) => v.trim() === "")) return null;
-  const [m, c, k, F0, omegaF, x0, v0] = raw.map(Number);
-  if (![
-    m,
-    c,
-    k,
-    F0,
-    omegaF,
-    x0,
-    v0
-  ].every(Number.isFinite) || m <= 0 || c < 0 || k <= 0 || F0 < 0 || omegaF < 0) {
-    return null;
-  }
-  return {
-    m,
-    c,
-    k,
-    F0,
-    omegaF,
-    x0,
-    v0
-  };
-}
-function leerParamsModulo4() {
-  const nNodosRaw = byId("sen-nodos")?.value ?? "";
-  const umbralRaw = byId("sen-umbral")?.value ?? "";
-  if (nNodosRaw.trim() === "" || umbralRaw.trim() === "") return {};
-  const nNodos = Number(nNodosRaw);
-  const umbral = Number(umbralRaw);
-  if (!Number.isInteger(nNodos) || nNodos < 3 || nNodos > 25 || !Number.isFinite(umbral)) {
-    return null;
-  }
-  return {
-    nNodos,
-    umbral
-  };
-}
 function conectarBotonesModulos() {
   const selSensores = byId("escenario-sensores");
   selSensores?.addEventListener("change", () => {
     const tipo = parseEscenarioFromSelect(selSensores.value);
-    const inputN = byId("sen-nodos");
-    const inputU = byId("sen-umbral");
-    if (tipo === "NORMAL") {
-      if (inputN) inputN.value = "7";
-      if (inputU) inputU.value = "0.85";
-    } else if (tipo === "ESTRES") {
-      if (inputN) inputN.value = "9";
-      if (inputU) inputU.value = "0.85";
-    } else {
-      if (inputN) inputN.value = "13";
-      if (inputU) inputU.value = "0.5";
-    }
+    cargarPresetsEnInputs(4, tipo);
   });
-  const btnMod1 = byId("btn-s2-mod1");
-  if (btnMod1) {
-    btnMod1.addEventListener("click", () => {
-      pasoEditadoManualmente = false;
-      const tipo = parseEscenarioFromSelect(byId("escenario-detencion")?.value);
-      const customParams = leerParamsModulo1(tipo);
-      if (!customParams) {
-        alert(tipo === "MAL_CONDICIONADO" ? "Revisa los par\xE1metros del subexperimento MAL: a\u2080 > 0, k > 0, 0 \u2264 v\u2080 < a\u2080/k, t_r \u2265 0 y d_disponible > 0." : "Revisa los par\xE1metros del M\xF3dulo 1: v\u2080 \u2265 0, t_r \u2265 0, a > 0 y d_disponible > 0.");
-        return;
-      }
-      ejecutarYRenderizar(1, tipo, customParams);
-      byId("panel-semana2")?.scrollIntoView({
-        behavior: "smooth"
-      });
-    });
-  }
-  const btnMod2 = byId("btn-s2-mod2");
-  if (btnMod2) {
-    btnMod2.addEventListener("click", () => {
-      pasoEditadoManualmente = false;
-      const tipo = parseEscenarioFromSelect(byId("escenario-deterioro")?.value);
-      const customParams = leerParamsModulo2();
-      if (!customParams) {
-        alert("Revisa los par\xE1metros del M\xF3dulo 2: D\u2080 \u2265 0, \u03B1 \u2265 0, \u03B2 \u2265 0 y D_umbral > 0.");
-        return;
-      }
-      ejecutarYRenderizar(2, tipo, customParams);
-      byId("panel-semana2")?.scrollIntoView({
-        behavior: "smooth"
-      });
-    });
-  }
-  let oscEditado = false;
-  [
-    "osc-m",
-    "osc-c",
-    "osc-k",
-    "osc-f0",
-    "osc-w",
-    "osc-x0",
-    "osc-v0"
-  ].forEach((id) => {
-    byId(id)?.addEventListener("input", () => {
-      oscEditado = true;
-    });
-  });
-  byId("escenario-oscilaciones")?.addEventListener("change", () => {
-    oscEditado = false;
-  });
-  const btnMod3 = byId("btn-s2-mod3");
-  if (btnMod3) {
-    btnMod3.addEventListener("click", () => {
-      pasoEditadoManualmente = false;
-      const tipo = parseEscenarioFromSelect(byId("escenario-oscilaciones")?.value);
-      let customParams = {};
-      if (oscEditado) {
-        const leidos = leerParamsModulo3();
-        if (!leidos) {
-          alert("Revisa los par\xE1metros del M\xF3dulo 3: m > 0, c \u2265 0, k > 0, F\u2080 \u2265 0 y \u03C9 \u2265 0.");
-          return;
-        }
-        customParams = leidos;
-      }
-      ejecutarYRenderizar(3, tipo, customParams);
-      byId("panel-semana2")?.scrollIntoView({
-        behavior: "smooth"
-      });
-    });
-  }
-  const btnMod4 = byId("btn-s2-mod4");
-  if (btnMod4) {
-    btnMod4.addEventListener("click", () => {
-      pasoEditadoManualmente = false;
-      const tipo = parseEscenarioFromSelect(byId("escenario-sensores")?.value);
-      const customParams = leerParamsModulo4();
-      if (!customParams) {
-        alert("Revisa los par\xE1metros del M\xF3dulo 4: Nodos N entero entre 3 y 25, y umbral num\xE9rico.");
-        return;
-      }
-      ejecutarYRenderizar(4, tipo, customParams);
-      byId("panel-semana2")?.scrollIntoView({
-        behavior: "smooth"
-      });
-    });
-  }
 }
 function ejecutarYRenderizar(casoId, tipo, customParams = {}, customOptions = null) {
   const selCaso = byId("select-caso");
   const selEsc = byId("select-escenario");
   if (selCaso) selCaso.value = String(casoId);
   if (selEsc) selEsc.value = tipo;
+  sincronizarVisibilidadModulo(casoId);
+  if (casoId === 1) sincronizarSubpanelM1(tipo);
   const opts = customOptions || leerOpcionesS2();
   const mapaCasos = {
     1: () => CasosEstudio.detencionEmergencia(tipo, customParams, opts),
@@ -5045,11 +5267,12 @@ function ejecutarYRenderizar(casoId, tipo, customParams = {}, customOptions = nu
       "Oscilaciones por viento",
       "Reconstrucci\xF3n de sensores"
     ];
-    badgeEstado.innerHTML = `<strong>M\xF3dulo ${casoId}: ${nombres[casoId]}</strong> \xB7 Escenario: <span class="badge ${tipo.toLowerCase()}">${tipo}</span>`;
+    badgeEstado.innerHTML = `<strong>M\xF3dulo ${casoId}: ${nombres[casoId]}</strong> \xB7 <span class="sim-chip sim-chip--${tipo.toLowerCase()}">${tipo}</span>`;
   }
   renderizarConclusiones(simulacionActual);
   renderizarTablas(simulacionActual);
   renderizarGraficos(simulacionActual);
+  compararEscenariosS2();
   return simulacionActual;
 }
 function renderizarConclusiones(sim) {
@@ -5063,6 +5286,17 @@ function renderizarConclusiones(sim) {
   if (elProb) elProb.textContent = interp.problema || "";
   if (elRef) elRef.textContent = primerResumen.referencia || "\u2014";
 }
+function formatearAproximacion(aprox) {
+  const entries = Object.entries(aprox || {});
+  if (entries.length === 0) return "\u2014";
+  return entries.map(([k, v]) => {
+    if (typeof v === "number" && Number.isFinite(v)) {
+      const numStr = Math.abs(v) > 0 && (Math.abs(v) < 1e-3 || Math.abs(v) >= 1e5) ? v.toExponential(4) : Number(v.toPrecision(6)).toString();
+      return `<span class="aprox-par"><b>${k}</b>=${numStr}</span>`;
+    }
+    return `<span class="aprox-par"><b>${k}</b>=${String(v)}</span>`;
+  }).join(" ");
+}
 function renderizarTablas(sim) {
   const contenedor = byId("contenedor-tablas-s2");
   if (!contenedor) return;
@@ -5070,18 +5304,18 @@ function renderizarTablas(sim) {
     const iteracionesAMostrar = ej.iteraciones ? ej.iteraciones.slice(0, 15) : [];
     const filas = iteracionesAMostrar.map((it) => `
       <tr>
-        <td>${it.numero}</td>
-        <td><code class="font-mono text-xs">${JSON.stringify(it.aproximacion)}</code></td>
-        <td>${it.residual !== null && it.residual !== void 0 ? Number(it.residual).toExponential(3) : "\u2014"}</td>
-        <td>${it.error_abs !== null && it.error_abs !== void 0 ? Number(it.error_abs).toExponential(3) : "\u2014"}</td>
-        <td>${it.error_rel !== null && it.error_rel !== void 0 ? (Number(it.error_rel) * 100).toFixed(4) + " %" : "N/A"}</td>
+        <td class="mono">${it.numero}</td>
+        <td><div class="aprox-celda mono">${formatearAproximacion(it.aproximacion)}</div></td>
+        <td class="mono">${it.residual !== null && it.residual !== void 0 ? Number(it.residual).toExponential(3) : "\u2014"}</td>
+        <td class="mono">${it.error_abs !== null && it.error_abs !== void 0 ? Number(it.error_abs).toExponential(3) : "\u2014"}</td>
+        <td class="mono">${it.error_rel !== null && it.error_rel !== void 0 ? (Number(it.error_rel) * 100).toFixed(4) + " %" : "N/A"}</td>
       </tr>
     `).join("");
     const tablaRomberg = ej.tabla_romberg;
-    const tablaRombergHTML = Array.isArray(tablaRomberg) && tablaRomberg.length > 0 ? `<div class="mt-2.5">
-           <p class="my-1 text-xs"><strong>Tabla triangular de extrapolaci\xF3n de Richardson (Romberg):</strong></p>
-           <div class="overflow-x-auto my-2">
-             <table>
+    const tablaRombergHTML = Array.isArray(tablaRomberg) && tablaRomberg.length > 0 ? `<div class="sim-romberg">
+           <p class="t-small"><strong>Tabla triangular de extrapolaci\xF3n de Richardson (Romberg):</strong></p>
+           <div class="tabla-scroll">
+             <table class="sim-table">
                <thead>
                  <tr>
                    <th>Nivel k</th>
@@ -5100,17 +5334,17 @@ function renderizarTablas(sim) {
            </div>
          </div>` : "";
     return `
-      <details ${idx === 0 ? "open" : ""} class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 mb-3">
-        <summary class="cursor-pointer font-bold py-1.5 text-sm text-azul">
-          ${ej.metodo} \u2014
-          <span class="badge ${ej.convergio ? "exito" : "advertencia"}">
+      <details ${idx === 0 ? "open" : ""} class="sim-method-card">
+        <summary>
+          <span>${ej.metodo}</span>
+          <span class="sim-chip ${ej.convergio ? "sim-chip--ok" : "sim-chip--warn"}">
             ${ej.convergio ? "Convergi\xF3" : "No convergi\xF3"}
           </span>
-          <small class="ml-2 text-[#64748b] font-normal">(Tiempo: ${ej.tiempo_ms.toFixed(2)} ms${ej.tolerancia ? ` | Tol: ${ej.tolerancia}` : ""}${ej.paso ? ` | Paso h: ${ej.paso}` : ""})</small>
+          <small class="muted">Tiempo: ${ej.tiempo_ms.toFixed(2)} ms${ej.tolerancia ? ` \xB7 Tol: ${ej.tolerancia}` : ""}${ej.paso ? ` \xB7 h: ${ej.paso}` : ""}</small>
         </summary>
-        <p class="my-1 text-xs"><strong>Referencia:</strong> ${ej.resumen?.referencia || "\u2014"}</p>
-        <div class="overflow-x-auto my-2">
-          <table>
+        <p class="t-small muted"><strong>Referencia:</strong> ${ej.resumen?.referencia || "\u2014"}</p>
+        <div class="tabla-scroll">
+          <table class="sim-table">
             <thead>
               <tr>
                 <th>Iter / Paso</th>
@@ -5150,8 +5384,7 @@ function renderizarGraficos(sim) {
       {
         label: "Posici\xF3n x(t) RK4 [m]",
         data: serie.map((p) => p.x_rk4),
-        borderColor: "#2563eb",
-        backgroundColor: "rgba(37, 99, 235, 0.1)",
+        borderColor: "#1d4ed8",
         fill: false,
         tension: 0.1,
         yAxisID: "y"
@@ -5159,7 +5392,7 @@ function renderizarGraficos(sim) {
       {
         label: "Posici\xF3n x(t) RK2 [m]",
         data: compRk2.map((p) => p.x_rk2),
-        borderColor: "#9333ea",
+        borderColor: "#0f766e",
         borderDash: [
           3,
           3
@@ -5229,7 +5462,7 @@ function renderizarGraficos(sim) {
       {
         label: "Desplazamiento x(t) RK2 [m]",
         data: rk2.map((p) => p.x_rk2),
-        borderColor: "#9333ea",
+        borderColor: "#0f766e",
         borderDash: [
           4,
           4
@@ -5252,7 +5485,7 @@ function renderizarGraficos(sim) {
       {
         label: "Splines C\xFAbicos",
         data: rec.map((p) => p.spline),
-        borderColor: "#2563eb",
+        borderColor: "#1d4ed8",
         fill: false,
         tension: 0.1
       },
@@ -5269,7 +5502,7 @@ function renderizarGraficos(sim) {
       {
         label: "Newton (Dif. Divididas)",
         data: rec.map((p) => p.newton),
-        borderColor: "#16a34a",
+        borderColor: "#059669",
         borderDash: [
           2,
           3
@@ -5308,22 +5541,32 @@ function renderizarGraficos(sim) {
     },
     options: {
       responsive: true,
+      maintainAspectRatio: false,
       scales: scales1,
       plugins: {
+        legend: {
+          labels: {
+            boxWidth: 10,
+            padding: 8,
+            font: {
+              size: 11
+            }
+          }
+        },
         title: {
           display: true,
-          text: `Gr\xE1fico 1: Soluci\xF3n y Escenario (${sim.tipo_escenario})`
+          text: `Soluci\xF3n y escenario (${sim.tipo_escenario})`
         }
       }
     }
   });
   const metodosConError = sim.ejecuciones.filter((e) => Array.isArray(e.iteraciones) && e.iteraciones.some((it) => it.error_abs !== null && it.error_abs > 0));
   const colores = [
-    "#2563eb",
+    "#1d4ed8",
     "#dc2626",
     "#059669",
     "#d97706",
-    "#7c3aed",
+    "#0f766e",
     "#0891b2"
   ];
   if (metodosConError.length > 0 && metodosConError.some((m) => m.iteraciones.length > 1)) {
@@ -5336,7 +5579,7 @@ function renderizarGraficos(sim) {
       data: {
         labels: iterLabels,
         datasets: metodosConError.map((m, idx) => ({
-          label: `${m.metodo} (Error Abs.)`,
+          label: `${m.metodo}`,
           data: m.iteraciones.slice(0, maxLen).map((it) => it.error_abs || 1e-16),
           borderColor: colores[idx % colores.length],
           fill: false,
@@ -5345,19 +5588,29 @@ function renderizarGraficos(sim) {
       },
       options: {
         responsive: true,
+        maintainAspectRatio: false,
         scales: {
           y: {
             type: "logarithmic",
             title: {
               display: true,
-              text: "Error Absoluto (Escala Log)"
+              text: "Error Absoluto (Log)"
             }
           }
         },
         plugins: {
+          legend: {
+            labels: {
+              boxWidth: 10,
+              padding: 8,
+              font: {
+                size: 11
+              }
+            }
+          },
           title: {
             display: true,
-            text: "Gr\xE1fico 2: Convergencia de Error por M\xE9todo"
+            text: "Convergencia de error por m\xE9todo"
           }
         }
       }
@@ -5382,19 +5635,20 @@ function renderizarGraficos(sim) {
       },
       options: {
         responsive: true,
+        maintainAspectRatio: false,
         scales: {
           y: {
             type: "logarithmic",
             title: {
               display: true,
-              text: "Magnitud del Error (Escala Log)"
+              text: "Magnitud del Error (Log)"
             }
           }
         },
         plugins: {
           title: {
             display: true,
-            text: "Gr\xE1fico 2: Comparativa de Error entre M\xE9todos"
+            text: "Comparativa de error entre m\xE9todos"
           }
         }
       }
@@ -5412,18 +5666,18 @@ async function refrescarHistorial() {
     if (tipoFiltro) filtros.tipo = tipoFiltro;
     const lista = await PersistenciaAPI.listarHistorial(filtros);
     if (!lista || lista.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="text-center text-[#64748b]">No hay simulaciones guardadas a\xFAn. Ejecuta una y presiona "Guardar en Base de Datos".</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="muted">No hay simulaciones guardadas a\xFAn. Ejecuta una simulaci\xF3n y presiona \xABGuardar en SQLite\xBB.</td></tr>`;
       return;
     }
     tbody.innerHTML = lista.map((row) => `
       <tr>
         <td><strong>#${row.id}</strong></td>
         <td>${row.caso_nombre || `M\xF3dulo ${row.caso_id}`}</td>
-        <td><span class="badge ${(row.escenario_tipo || "").toLowerCase()}">${row.escenario_tipo}</span></td>
+        <td><span class="sim-chip sim-chip--${(row.escenario_tipo || "").toLowerCase()}">${row.escenario_tipo}</span></td>
         <td><small>${row.fecha}</small></td>
-        <td><span class="badge ${row.estado === "COMPLETADA" ? "exito" : "advertencia"}">${row.estado}</span></td>
+        <td><span class="sim-chip ${row.estado === "COMPLETADA" ? "sim-chip--ok" : "sim-chip--warn"}">${row.estado}</span></td>
         <td>
-          <button class="bg-azul2 hover:bg-azul text-white border-0 px-2.5 py-1 rounded text-xs font-bold cursor-pointer" data-relanzar="${row.id}">Recuperar y Verificar</button>
+          <button class="btn btn--secondary sim-btn-sm" type="button" data-relanzar="${row.id}">Recuperar y verificar</button>
         </td>
       </tr>
     `).join("");
@@ -5437,6 +5691,7 @@ async function refrescarHistorial() {
           const pasoGuardado = guardada.ejecuciones?.find((e) => e.paso !== null && e.paso !== void 0)?.paso ?? void 0;
           const tolGuardada = guardada.ejecuciones?.find((e) => e.tolerancia !== null && e.tolerancia !== void 0)?.tolerancia ?? void 0;
           const metodosGuardados = guardada.ejecuciones?.map((e) => e.metodo);
+          restaurarParametrosEnInputs(guardada.caso_id, guardada.escenario_tipo, guardada.parametros || {});
           const recalculada = ejecutarYRenderizar(guardada.caso_id, guardada.escenario_tipo, guardada.parametros || {}, {
             h: pasoGuardado ?? void 0,
             tol: tolGuardada ?? void 0,
@@ -5464,24 +5719,16 @@ async function refrescarHistorial() {
               if (!check.coincide) todosCoinciden = false;
             }
           }
-          const v1 = extraerValorNumerico(guardada.ejecuciones?.[0]?.resumen?.valor)[0];
-          const v2 = extraerValorNumerico(recalculada.ejecuciones?.[0]?.resumen?.valor)[0];
-          const resultadoMsg = `Prueba Oficial de Reproducibilidad (Simulaci\xF3n #${id}):
-
-\u2022 M\xF3dulo: ${guardada.caso_nombre}
-\u2022 Escenario: ${guardada.escenario_tipo}
-\u2022 M\xE9todos verificados: ${guardada.ejecuciones?.length ?? 0} (${verificados} valores)
-\u2022 Primer valor guardado: ${v1}
-\u2022 Primer valor recalculado: ${v2}
-\u2022 Diferencia m\xE1xima global: ${maxDiff.toExponential(4)}
-\u2022 Criterio de tolerancia (\u2264 1e-9): ${todosCoinciden && verificados > 0 ? "CUMPLE (REPRODUCIBLE)" : "NO CUMPLE"}`;
-          alert(resultadoMsg);
+          const cumple = todosCoinciden && verificados > 0;
+          const resumenHTML = `<strong>Simulaci\xF3n #${id} recuperada (${guardada.caso_nombre} \xB7 ${guardada.escenario_tipo}):</strong> Verificados ${verificados} valores en ${guardada.ejecuciones?.length ?? 0} m\xE9todos. Diferencia m\xE1xima: <code class="mono">${maxDiff.toExponential(3)}</code> \u2014 <strong>${cumple ? "CUMPLE REPRODUCIBILIDAD (\u2264 10\u207B\u2079)" : "REVISAR TOLERANCIA"}</strong>. <a class="link" href="#simulador">Ver gr\xE1ficos y par\xE1metros restaurados</a>`;
+          mostrarBannerEstado("banner-reproducibilidad", resumenHTML, cumple ? "ok" : "error");
+          mostrarBannerEstado("banner-simulador", resumenHTML, cumple ? "ok" : "error");
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          alert("Error verificando simulaci\xF3n: " + msg);
+          mostrarBannerEstado("banner-reproducibilidad", `Error verificando simulaci\xF3n #${id}: ${msg}`, "error");
         } finally {
           btn.disabled = false;
-          btn.textContent = "Recuperar y Verificar";
+          btn.textContent = "Recuperar y verificar";
         }
       });
     });
@@ -5555,8 +5802,8 @@ function compararEscenariosS2() {
     });
   }
   cont.innerHTML = `
-    <div class="overflow-x-auto my-2">
-      <table>
+    <div class="tabla-scroll">
+      <table class="sim-table">
         <thead>
           <tr>
             <th>Indicador / M\xE9trica</th>

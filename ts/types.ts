@@ -86,6 +86,7 @@ export interface SimulacionGuardadaDetalle extends HistorialResumenItem {
 
 export interface ChartInstance {
   destroy(): void;
+  resize?(): void;
 }
 
 export interface ChartConstructor {
@@ -95,8 +96,18 @@ export interface ChartConstructor {
   ): ChartInstance;
 }
 
+export type JQueryFn = (selector: string | HTMLElement) => {
+  fadeIn(duration?: number): void;
+  fadeOut(duration?: number): void;
+  slideToggle(duration?: number): void;
+  hide(): void;
+  show(): void;
+};
+
 declare global {
   interface Window {
     Chart?: ChartConstructor;
+    jQuery?: JQueryFn;
+    $?: JQueryFn;
   }
 }
