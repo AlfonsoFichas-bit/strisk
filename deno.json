@@ -1,13 +1,22 @@
 {
+  "nodeModulesDir": "auto",
   "tasks": {
     "start": "deno run --allow-net --allow-read --allow-write --allow-env main.ts",
     "dev": "deno run --watch --allow-net --allow-read --allow-write --allow-env main.ts",
     "build": "deno bundle --platform browser -o dist/app.js ts/app.ts",
-    "check": "deno check main.ts main_test.ts db/db.ts ts/app.ts",
+    "cf-build": "deno run -REW --allow-run build.ts",
+    "cf-dev": "deno -A npm:wrangler dev",
+    "cf-typegen": "deno -A npm:wrangler types",
+    "deploy": "deno -A npm:wrangler deploy",
+    "check": "deno check main.ts main_test.ts db/db.ts ts/app.ts src/worker.ts build.ts",
     "test": "deno test --allow-read --allow-write --allow-net --allow-env main_test.ts"
   },
   "imports": {
+    "@deno/esbuild-plugin": "jsr:@deno/esbuild-plugin@^1.2.1",
+    "@neondatabase/serverless": "npm:@neondatabase/serverless@^1.2.2",
     "@std/assert": "jsr:@std/assert@1",
-    "postgres": "npm:postgres@^3.4.9"
+    "esbuild": "npm:esbuild@^0.28.2",
+    "postgres": "npm:postgres@^3.4.9",
+    "wrangler": "npm:wrangler@^4.169.0"
   }
 }

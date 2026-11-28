@@ -3,6 +3,8 @@
 skills-lock.json
 openspec
 .wrangler
+public
+dist/server.js
 node_modules
 
 # Base de datos SQLite local y variables de entorno
@@ -12,6 +14,7 @@ db/*.db-wal
 db/*.db-shm
 .env
 .env.local
+.dev.vars
 
 # Editor
 .vscode
