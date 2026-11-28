@@ -6,10 +6,11 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T | null =>
   document.getElementById(id) as T | null;
 
 const NOTA_CLS =
-  "text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] my-2";
-const HIST_ITEM_CLS = "border border-borde rounded-md p-2.5 my-2 bg-white";
+  "text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200 border-l-4 border-l-slate-400 my-2";
+const HIST_ITEM_CLS =
+  "border border-slate-200 rounded-xl p-3 my-2 bg-white shadow-2xs";
 const BTN_SEC_CLS =
-  "bg-[#566574] hover:bg-azul text-white border-0 px-3 py-1.5 rounded-[5px] text-xs font-bold cursor-pointer mr-1.5 mt-1.5";
+  "bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer mr-1.5 mt-1.5 transition-colors";
 
 function numero(id: string): number {
   const el = $<HTMLInputElement>(id);

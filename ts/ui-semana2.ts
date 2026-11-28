@@ -80,11 +80,13 @@ export function inicializarPanelSemana2(): void {
         return;
       }
       btnGuardar.disabled = true;
-      btnGuardar.textContent = "Guardando en SQLite...";
+      btnGuardar.textContent = "Guardando en BD...";
       try {
         const resp = await PersistenciaAPI.guardarSimulacion(simulacionActual);
         const modo = resp.modo === "localStorage"
           ? "Almacenamiento Local (offline)"
+          : resp.modo === "postgres"
+          ? "PostgreSQL (Neon)"
           : "SQLite (db/simtele.db)";
         alert(`¡Simulación guardada con éxito!\nID #${resp.simulacion_id} en ${modo}`);
         await refrescarHistorial();
@@ -461,16 +463,16 @@ function renderizarTablas(sim: SimulacionCaso): void {
       : "";
 
     return `
-      <details ${idx === 0 ? "open" : ""} class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 mb-3">
-        <summary class="cursor-pointer font-bold py-1.5 text-sm text-azul">
-          ${ej.metodo} —
+      <details ${idx === 0 ? "open" : ""} class="bg-slate-50/70 border border-slate-200 rounded-xl p-4 mb-3">
+        <summary class="cursor-pointer font-bold py-1 text-sm text-azul flex flex-wrap items-center gap-2">
+          <span>${ej.metodo}</span>
           <span class="badge ${ej.convergio ? "exito" : "advertencia"}">
             ${ej.convergio ? "Convergió" : "No convergió"}
           </span>
-          <small class="ml-2 text-[#64748b] font-normal">(Tiempo: ${ej.tiempo_ms.toFixed(2)} ms${ej.tolerancia ? ` | Tol: ${ej.tolerancia}` : ""}${ej.paso ? ` | Paso h: ${ej.paso}` : ""})</small>
+          <small class="text-slate-500 font-normal font-mono text-xs">(Tiempo: ${ej.tiempo_ms.toFixed(2)} ms${ej.tolerancia ? ` | Tol: ${ej.tolerancia}` : ""}${ej.paso ? ` | Paso h: ${ej.paso}` : ""})</small>
         </summary>
-        <p class="my-1 text-xs"><strong>Referencia:</strong> ${ej.resumen?.referencia || "—"}</p>
-        <div class="overflow-x-auto my-2">
+        <p class="my-2 text-xs text-slate-600"><strong>Referencia:</strong> <span class="font-mono text-slate-800">${ej.resumen?.referencia || "—"}</span></p>
+        <div class="overflow-x-auto rounded-lg border border-slate-200 my-2">
           <table>
             <thead>
               <tr>
@@ -644,16 +646,27 @@ function renderizarGraficos(sim: SimulacionCaso): void {
     }
     : undefined;
 
+  const fontChart = { family: "'Plus Jakarta Sans', system-ui, sans-serif", size: 12 };
+
   chartPrincipal = new ChartCtor(ctx1, {
     type: "line",
     data: { labels, datasets: datasets1 },
     options: {
       responsive: true,
+      maintainAspectRatio: true,
+      interaction: { mode: "index", intersect: false },
       scales: scales1,
       plugins: {
+        legend: {
+          position: "bottom",
+          labels: { usePointStyle: true, boxWidth: 8, font: fontChart, color: "#334155" },
+        },
         title: {
           display: true,
           text: `Gráfico 1: Solución y Escenario (${sim.tipo_escenario})`,
+          color: "#0f2942",
+          font: { family: "'Plus Jakarta Sans', system-ui, sans-serif", size: 14, weight: "bold" },
+          padding: { bottom: 12 },
         },
       },
     },
@@ -697,16 +710,29 @@ function renderizarGraficos(sim: SimulacionCaso): void {
       },
       options: {
         responsive: true,
+        maintainAspectRatio: true,
+        interaction: { mode: "index", intersect: false },
         scales: {
           y: {
             type: "logarithmic",
-            title: { display: true, text: "Error Absoluto (Escala Log)" },
+            grid: { color: "#e2e8f0" },
+            title: { display: true, text: "Error Absoluto (Escala Log)", font: fontChart, color: "#475569" },
+          },
+          x: {
+            grid: { color: "#f1f5f9" },
           },
         },
         plugins: {
+          legend: {
+            position: "bottom",
+            labels: { usePointStyle: true, boxWidth: 8, font: fontChart, color: "#334155" },
+          },
           title: {
             display: true,
             text: "Gráfico 2: Convergencia de Error por Método",
+            color: "#0f2942",
+            font: { family: "'Plus Jakarta Sans', system-ui, sans-serif", size: 14, weight: "bold" },
+            padding: { bottom: 12 },
           },
         },
       },
@@ -732,16 +758,28 @@ function renderizarGraficos(sim: SimulacionCaso): void {
       },
       options: {
         responsive: true,
+        maintainAspectRatio: true,
         scales: {
           y: {
             type: "logarithmic",
-            title: { display: true, text: "Magnitud del Error (Escala Log)" },
+            grid: { color: "#e2e8f0" },
+            title: { display: true, text: "Magnitud del Error (Escala Log)", font: fontChart, color: "#475569" },
+          },
+          x: {
+            grid: { display: false },
           },
         },
         plugins: {
+          legend: {
+            position: "bottom",
+            labels: { usePointStyle: true, boxWidth: 8, font: fontChart, color: "#334155" },
+          },
           title: {
             display: true,
             text: "Gráfico 2: Comparativa de Error entre Métodos",
+            color: "#0f2942",
+            font: { family: "'Plus Jakarta Sans', system-ui, sans-serif", size: 14, weight: "bold" },
+            padding: { bottom: 12 },
           },
         },
       },
@@ -774,7 +812,7 @@ export async function refrescarHistorial(): Promise<void> {
         <td><small>${row.fecha}</small></td>
         <td><span class="badge ${row.estado === "COMPLETADA" ? "exito" : "advertencia"}">${row.estado}</span></td>
         <td>
-          <button class="bg-azul2 hover:bg-azul text-white border-0 px-2.5 py-1 rounded text-xs font-bold cursor-pointer" data-relanzar="${row.id}">Recuperar y Verificar</button>
+          <button class="bg-sky-600 hover:bg-sky-700 text-white border-0 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer shadow-2xs transition-colors" data-relanzar="${row.id}">Recuperar y Verificar</button>
         </td>
       </tr>
     `).join("");

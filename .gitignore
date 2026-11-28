@@ -5,11 +5,13 @@ openspec
 .wrangler
 node_modules
 
-# Base de datos SQLite local
+# Base de datos SQLite local y variables de entorno
 db/*.db
 db/*.db-journal
 db/*.db-wal
 db/*.db-shm
+.env
+.env.local
 
 # Editor
 .vscode

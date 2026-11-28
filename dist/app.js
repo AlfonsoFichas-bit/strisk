@@ -1,8 +1,8 @@
 // ts/principal.ts
 var $ = (id) => document.getElementById(id);
-var NOTA_CLS = "text-[13px] text-gris bg-[#f8f8f8] p-2.5 border-l-[3px] border-[#9aa8b5] my-2";
-var HIST_ITEM_CLS = "border border-borde rounded-md p-2.5 my-2 bg-white";
-var BTN_SEC_CLS = "bg-[#566574] hover:bg-azul text-white border-0 px-3 py-1.5 rounded-[5px] text-xs font-bold cursor-pointer mr-1.5 mt-1.5";
+var NOTA_CLS = "text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200 border-l-4 border-l-slate-400 my-2";
+var HIST_ITEM_CLS = "border border-slate-200 rounded-xl p-3 my-2 bg-white shadow-2xs";
+var BTN_SEC_CLS = "bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer mr-1.5 mt-1.5 transition-colors";
 function numero(id) {
   const el = $(id);
   const v = Number(el?.value);
@@ -4563,13 +4563,23 @@ var CasosEstudio = {
 // ts/persistencia.ts
 var PersistenciaAPI = {
   servidorDisponible: null,
+  motorServidor: null,
   async verificarServidor() {
     if (this.servidorDisponible !== null) return this.servidorDisponible;
     try {
-      const res = await fetch("/api/simulaciones", {
+      const res = await fetch("/api/health", {
         method: "GET"
       });
-      this.servidorDisponible = res.ok;
+      if (res.ok) {
+        const data = await res.json();
+        this.servidorDisponible = Boolean(data.ok);
+        this.motorServidor = data.motor ?? null;
+      } else {
+        const resFallback = await fetch("/api/simulaciones", {
+          method: "GET"
+        });
+        this.servidorDisponible = resFallback.ok;
+      }
     } catch {
       this.servidorDisponible = false;
     }
@@ -4744,10 +4754,10 @@ function inicializarPanelSemana2() {
         return;
       }
       btnGuardar.disabled = true;
-      btnGuardar.textContent = "Guardando en SQLite...";
+      btnGuardar.textContent = "Guardando en BD...";
       try {
         const resp = await PersistenciaAPI.guardarSimulacion(simulacionActual);
-        const modo = resp.modo === "localStorage" ? "Almacenamiento Local (offline)" : "SQLite (db/simtele.db)";
+        const modo = resp.modo === "localStorage" ? "Almacenamiento Local (offline)" : resp.modo === "postgres" ? "PostgreSQL (Neon)" : "SQLite (db/simtele.db)";
         alert(`\xA1Simulaci\xF3n guardada con \xE9xito!
 ID #${resp.simulacion_id} en ${modo}`);
         await refrescarHistorial();
@@ -5100,16 +5110,16 @@ function renderizarTablas(sim) {
            </div>
          </div>` : "";
     return `
-      <details ${idx === 0 ? "open" : ""} class="bg-[#fbfcfd] border border-borde rounded-md p-3.5 mb-3">
-        <summary class="cursor-pointer font-bold py-1.5 text-sm text-azul">
-          ${ej.metodo} \u2014
+      <details ${idx === 0 ? "open" : ""} class="bg-slate-50/70 border border-slate-200 rounded-xl p-4 mb-3">
+        <summary class="cursor-pointer font-bold py-1 text-sm text-azul flex flex-wrap items-center gap-2">
+          <span>${ej.metodo}</span>
           <span class="badge ${ej.convergio ? "exito" : "advertencia"}">
             ${ej.convergio ? "Convergi\xF3" : "No convergi\xF3"}
           </span>
-          <small class="ml-2 text-[#64748b] font-normal">(Tiempo: ${ej.tiempo_ms.toFixed(2)} ms${ej.tolerancia ? ` | Tol: ${ej.tolerancia}` : ""}${ej.paso ? ` | Paso h: ${ej.paso}` : ""})</small>
+          <small class="text-slate-500 font-normal font-mono text-xs">(Tiempo: ${ej.tiempo_ms.toFixed(2)} ms${ej.tolerancia ? ` | Tol: ${ej.tolerancia}` : ""}${ej.paso ? ` | Paso h: ${ej.paso}` : ""})</small>
         </summary>
-        <p class="my-1 text-xs"><strong>Referencia:</strong> ${ej.resumen?.referencia || "\u2014"}</p>
-        <div class="overflow-x-auto my-2">
+        <p class="my-2 text-xs text-slate-600"><strong>Referencia:</strong> <span class="font-mono text-slate-800">${ej.resumen?.referencia || "\u2014"}</span></p>
+        <div class="overflow-x-auto rounded-lg border border-slate-200 my-2">
           <table>
             <thead>
               <tr>
@@ -5300,6 +5310,10 @@ function renderizarGraficos(sim) {
       }
     }
   } : void 0;
+  const fontChart = {
+    family: "'Plus Jakarta Sans', system-ui, sans-serif",
+    size: 12
+  };
   chartPrincipal = new ChartCtor(ctx1, {
     type: "line",
     data: {
@@ -5308,11 +5322,34 @@ function renderizarGraficos(sim) {
     },
     options: {
       responsive: true,
+      maintainAspectRatio: true,
+      interaction: {
+        mode: "index",
+        intersect: false
+      },
       scales: scales1,
       plugins: {
+        legend: {
+          position: "bottom",
+          labels: {
+            usePointStyle: true,
+            boxWidth: 8,
+            font: fontChart,
+            color: "#334155"
+          }
+        },
         title: {
           display: true,
-          text: `Gr\xE1fico 1: Soluci\xF3n y Escenario (${sim.tipo_escenario})`
+          text: `Gr\xE1fico 1: Soluci\xF3n y Escenario (${sim.tipo_escenario})`,
+          color: "#0f2942",
+          font: {
+            family: "'Plus Jakarta Sans', system-ui, sans-serif",
+            size: 14,
+            weight: "bold"
+          },
+          padding: {
+            bottom: 12
+          }
         }
       }
     }
@@ -5345,19 +5382,52 @@ function renderizarGraficos(sim) {
       },
       options: {
         responsive: true,
+        maintainAspectRatio: true,
+        interaction: {
+          mode: "index",
+          intersect: false
+        },
         scales: {
           y: {
             type: "logarithmic",
+            grid: {
+              color: "#e2e8f0"
+            },
             title: {
               display: true,
-              text: "Error Absoluto (Escala Log)"
+              text: "Error Absoluto (Escala Log)",
+              font: fontChart,
+              color: "#475569"
+            }
+          },
+          x: {
+            grid: {
+              color: "#f1f5f9"
             }
           }
         },
         plugins: {
+          legend: {
+            position: "bottom",
+            labels: {
+              usePointStyle: true,
+              boxWidth: 8,
+              font: fontChart,
+              color: "#334155"
+            }
+          },
           title: {
             display: true,
-            text: "Gr\xE1fico 2: Convergencia de Error por M\xE9todo"
+            text: "Gr\xE1fico 2: Convergencia de Error por M\xE9todo",
+            color: "#0f2942",
+            font: {
+              family: "'Plus Jakarta Sans', system-ui, sans-serif",
+              size: 14,
+              weight: "bold"
+            },
+            padding: {
+              bottom: 12
+            }
           }
         }
       }
@@ -5382,19 +5452,48 @@ function renderizarGraficos(sim) {
       },
       options: {
         responsive: true,
+        maintainAspectRatio: true,
         scales: {
           y: {
             type: "logarithmic",
+            grid: {
+              color: "#e2e8f0"
+            },
             title: {
               display: true,
-              text: "Magnitud del Error (Escala Log)"
+              text: "Magnitud del Error (Escala Log)",
+              font: fontChart,
+              color: "#475569"
+            }
+          },
+          x: {
+            grid: {
+              display: false
             }
           }
         },
         plugins: {
+          legend: {
+            position: "bottom",
+            labels: {
+              usePointStyle: true,
+              boxWidth: 8,
+              font: fontChart,
+              color: "#334155"
+            }
+          },
           title: {
             display: true,
-            text: "Gr\xE1fico 2: Comparativa de Error entre M\xE9todos"
+            text: "Gr\xE1fico 2: Comparativa de Error entre M\xE9todos",
+            color: "#0f2942",
+            font: {
+              family: "'Plus Jakarta Sans', system-ui, sans-serif",
+              size: 14,
+              weight: "bold"
+            },
+            padding: {
+              bottom: 12
+            }
           }
         }
       }
@@ -5423,7 +5522,7 @@ async function refrescarHistorial() {
         <td><small>${row.fecha}</small></td>
         <td><span class="badge ${row.estado === "COMPLETADA" ? "exito" : "advertencia"}">${row.estado}</span></td>
         <td>
-          <button class="bg-azul2 hover:bg-azul text-white border-0 px-2.5 py-1 rounded text-xs font-bold cursor-pointer" data-relanzar="${row.id}">Recuperar y Verificar</button>
+          <button class="bg-sky-600 hover:bg-sky-700 text-white border-0 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer shadow-2xs transition-colors" data-relanzar="${row.id}">Recuperar y Verificar</button>
         </td>
       </tr>
     `).join("");

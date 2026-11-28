@@ -1,4 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
+import { closeDb } from "./db/db.ts";
 import { handler } from "./main.ts";
 import { CasosEstudio } from "./ts/casos.ts";
 import type { EscenarioTipo } from "./ts/types.ts";
@@ -63,35 +64,47 @@ Deno.test("Cobertura 4x3: los 12 escenarios ejecutan y convergen según lo esper
   }
 });
 
-Deno.test("Persistencia SQLite: guardar, recuperar y verificar reproducibilidad <= 1e-9", async () => {
-  const sim = CasosEstudio.deterioroMecanico("NORMAL");
-  const postRes = await handler(
-    new Request("http://localhost:3000/api/simulaciones", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(sim),
-    }),
-  );
-  assertEquals(postRes.status, 201);
-  const postData = (await postRes.json()) as { ok: boolean; simulacion_id: number };
-  assertEquals(postData.ok, true);
+Deno.test("GET /api/health reporta el motor de base de datos activo", async () => {
+  const res = await handler(new Request("http://localhost:3000/api/health"));
+  assertEquals(res.status, 200);
+  const data = (await res.json()) as { ok: boolean; motor: string };
+  assertEquals(data.ok, true);
+  assert(data.motor === "postgres" || data.motor === "sqlite");
+});
 
-  const getRes = await handler(
-    new Request(`http://localhost:3000/api/simulaciones/${postData.simulacion_id}`),
-  );
-  assertEquals(getRes.status, 200);
-  const guardada = (await getRes.json()) as {
-    caso_id: number;
-    escenario_tipo: EscenarioTipo;
-    parametros: Record<string, unknown>;
-    ejecuciones: Array<{ metodo: string; resumen?: { valor?: unknown } }>;
-  };
+Deno.test("Persistencia: guardar, recuperar y verificar reproducibilidad <= 1e-9", async () => {
+  try {
+    const sim = CasosEstudio.deterioroMecanico("NORMAL");
+    const postRes = await handler(
+      new Request("http://localhost:3000/api/simulaciones", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sim),
+      }),
+    );
+    assertEquals(postRes.status, 201);
+    const postData = (await postRes.json()) as { ok: boolean; simulacion_id: number };
+    assertEquals(postData.ok, true);
 
-  const recalculada = CasosEstudio.deterioroMecanico(
-    guardada.escenario_tipo,
-    guardada.parametros,
-  );
-  const vGuardado = Number(guardada.ejecuciones[0].resumen?.valor);
-  const vRecalc = Number(recalculada.ejecuciones[0].resumen.valor);
-  assert(Math.abs(vGuardado - vRecalc) <= 1e-9);
+    const getRes = await handler(
+      new Request(`http://localhost:3000/api/simulaciones/${postData.simulacion_id}`),
+    );
+    assertEquals(getRes.status, 200);
+    const guardada = (await getRes.json()) as {
+      caso_id: number;
+      escenario_tipo: EscenarioTipo;
+      parametros: Record<string, unknown>;
+      ejecuciones: Array<{ metodo: string; resumen?: { valor?: unknown } }>;
+    };
+
+    const recalculada = CasosEstudio.deterioroMecanico(
+      guardada.escenario_tipo,
+      guardada.parametros,
+    );
+    const vGuardado = Number(guardada.ejecuciones[0].resumen?.valor);
+    const vRecalc = Number(recalculada.ejecuciones[0].resumen.valor);
+    assert(Math.abs(vGuardado - vRecalc) <= 1e-9);
+  } finally {
+    await closeDb();
+  }
 });

@@ -24,7 +24,7 @@ export interface GuardarSimulacionPayload {
 export interface GuardarSimulacionRespuesta {
   ok: boolean;
   simulacion_id: number;
-  modo?: "localStorage" | "sqlite";
+  modo?: "localStorage" | "sqlite" | "postgres";
 }
 
 export interface FiltrosHistorial {
@@ -40,12 +40,20 @@ export interface CoincidenciaResultado {
 
 export const PersistenciaAPI = {
   servidorDisponible: null as boolean | null,
+  motorServidor: null as "postgres" | "sqlite" | null,
 
   async verificarServidor(): Promise<boolean> {
     if (this.servidorDisponible !== null) return this.servidorDisponible;
     try {
-      const res = await fetch("/api/simulaciones", { method: "GET" });
-      this.servidorDisponible = res.ok;
+      const res = await fetch("/api/health", { method: "GET" });
+      if (res.ok) {
+        const data = (await res.json()) as { ok?: boolean; motor?: "postgres" | "sqlite" };
+        this.servidorDisponible = Boolean(data.ok);
+        this.motorServidor = data.motor ?? null;
+      } else {
+        const resFallback = await fetch("/api/simulaciones", { method: "GET" });
+        this.servidorDisponible = resFallback.ok;
+      }
     } catch {
       this.servidorDisponible = false;
     }
