@@ -223,7 +223,7 @@
         </li>
       </ol>
       <p class="text-[13px] text-slate-600 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 border-l-4 border-l-sky-600 mt-4 mb-0">
-        Validación completa de los 4 módulos en 3 escenarios (12 ejecuciones), comparación de métodos con teoría de errores transversal, dos gráficos por módulo, conclusiones diferenciadas (numérica y aplicada), conclusión integradora global y persistencia relacional en SQLite con reproducibilidad verificada (≤ 10⁻⁹).
+        Validación completa de los 4 módulos en 3 escenarios (12 ejecuciones), comparación de métodos con teoría de errores transversal, dos gráficos por módulo, conclusiones diferenciadas (numérica y aplicada), conclusión integradora global y persistencia relacional en PostgreSQL (Neon) con reproducibilidad verificada (≤ 10⁻⁹).
       </p>
     </section>
 
@@ -238,7 +238,7 @@
       </div>
 
       <p class="my-3 text-sm text-slate-600">
-        Simulador integral de los cuatro casos de estudio con todas las familias numéricas implementadas, cálculo transversal de errores (sin división por cero), dos gráficos interactivos por módulo y persistencia en SQLite.
+        Simulador integral de los cuatro casos de estudio con todas las familias numéricas implementadas, cálculo transversal de errores (sin división por cero), dos gráficos interactivos por módulo y persistencia en PostgreSQL (Neon).
       </p>
 
       <!-- Barra de control -->
@@ -308,7 +308,7 @@
       <div class="bg-violet-50/40 border border-violet-200/80 border-l-4 border-l-violet-600 rounded-xl p-4 my-4" id="panel-conclusion-global">
         <h4 class="font-bold text-azul text-sm uppercase tracking-wide mt-0 mb-1.5">Conclusión Integradora Global y Limitaciones del Sistema</h4>
         <p id="conclusion-global-texto" class="text-sm text-slate-700 m-0 mb-2 leading-relaxed">
-          <strong>Síntesis transversal:</strong> La integración de los cuatro módulos demuestra que la elección del método numérico determina la confiabilidad de la evaluación de riesgos en transporte por cable: métodos de alto orden y estabilidad estructural (<strong>RK4 clásico</strong> en EDO rígidas, <strong>Romberg / Simpson 1/3</strong> en cuadratura, <strong>Splines Cúbicos Naturales</strong> frente al Fenómeno de Runge, y <strong>Bisección / Newton-Raphson con guardas de derivada</strong> en raíces) evitan fallos artificiales y amplificación de errores. Operativamente, la combinación de distancia de detención en dos etapas, umbral de desgaste preventivo, respuesta resonante ante ráfagas de viento y reconstrucción robusta de telemetría permite anticipar márgenes de seguridad de forma reproducible (error ≤ 10⁻⁹ desde SQLite).
+          <strong>Síntesis transversal:</strong> La integración de los cuatro módulos demuestra que la elección del método numérico determina la confiabilidad de la evaluación de riesgos en transporte por cable: métodos de alto orden y estabilidad estructural (<strong>RK4 clásico</strong> en EDO rígidas, <strong>Romberg / Simpson 1/3</strong> en cuadratura, <strong>Splines Cúbicos Naturales</strong> frente al Fenómeno de Runge, y <strong>Bisección / Newton-Raphson con guardas de derivada</strong> en raíces) evitan fallos artificiales y amplificación de errores. Operativamente, la combinación de distancia de detención en dos etapas, umbral de desgaste preventivo, respuesta resonante ante ráfagas de viento y reconstrucción robusta de telemetría permite anticipar márgenes de seguridad de forma reproducible (error ≤ 10⁻⁹ desde PostgreSQL).
         </p>
         <p class="text-xs text-slate-500 m-0">
           <strong>Limitaciones académicas:</strong> Todos los escenarios operan con datos sintéticos y parámetros supuestos; los modelos son unidimensionales o desacoplados y el sistema es estrictamente educativo, sin conexión ni control sobre equipos reales de Mi Teleférico.
@@ -1000,7 +1000,7 @@
         </div>
       </div>
 
-      <h3 class="text-lg font-bold text-azul mt-6 mb-2">Modelo relacional — PostgreSQL / SQLite (db/schema.postgres.sql · db/schema.sql)</h3>
+      <h3 class="text-lg font-bold text-azul mt-6 mb-2">Modelo relacional — PostgreSQL (db/schema.postgres.sql)</h3>
       <div class="overflow-x-auto rounded-xl border border-slate-200 my-3"><table>
         <thead><tr><th>Tabla</th><th>PK</th><th>FK</th><th>Campos principales</th></tr></thead>
         <tbody>
@@ -1012,7 +1012,7 @@
           <tr><td class="font-mono font-semibold">resultado_resumen</td><td class="font-mono">id</td><td class="font-mono text-xs">ejecucion_id → ejecucion_metodo.id</td><td class="font-mono text-xs">referencia, valor_json, metrica_error_json, interpretacion</td></tr>
         </tbody>
       </table></div>
-      <p class="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 border-l-4 border-l-sky-600 my-2">Persistencia relacional dual en <strong class="text-azul">PostgreSQL (Neon)</strong> mediante <code class="font-mono">DATABASE_URL</code> (<code class="font-mono">db/schema.postgres.sql</code>) o respaldo automático en SQLite (<code class="font-mono">db/simtele.db</code>), con integridad referencial (<code class="font-mono">ON DELETE CASCADE</code>) e índices por fecha y escenario.</p>
+      <p class="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 border-l-4 border-l-sky-600 my-2">Base de datos <strong class="text-azul">PostgreSQL (Neon)</strong> activa con esquema en <code class="font-mono">db/schema.postgres.sql</code>, integridad referencial (<code class="font-mono">ON DELETE CASCADE</code>) e índices de búsqueda rápida por fecha y escenario.</p>
     </section>
 
     <!-- ============================ HISTORIAL ============================ -->
@@ -1024,7 +1024,7 @@
         </div>
         <button class="btn-secundario" id="btn-cargar-historial">Actualizar Historial</button>
       </div>
-      <p class="my-3 text-sm text-slate-600">Prueba obligatoria de reproducibilidad de la entrega final (Semana 3): guarda ejecuciones completas (incluidos parámetros personalizados) en SQLite (<code class="font-mono">main.ts</code>). Al presionar <strong>«Recuperar y Verificar»</strong>, se cargan los parámetros guardados, se repite el cálculo desde cero y se demuestra coincidencia estricta dentro de la tolerancia (≤ 10⁻⁹).</p>
+      <p class="my-3 text-sm text-slate-600">Prueba obligatoria de reproducibilidad de la entrega final (Semana 3): guarda ejecuciones completas (incluidos parámetros personalizados) en <strong class="text-azul">PostgreSQL (Neon)</strong>. Al presionar <strong>«Recuperar y Verificar»</strong>, se cargan los parámetros guardados, se repite el cálculo desde cero y se demuestra coincidencia estricta dentro de la tolerancia (≤ 10⁻⁹).</p>
 
       <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 my-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-[1fr_1fr_auto] gap-3 items-end">
@@ -1085,10 +1085,9 @@
 
     <footer class="py-6 pb-10 text-slate-500 text-xs border-t border-slate-200 flex flex-col sm:flex-row justify-between gap-2">
       <div>
-        <p class="m-0 font-semibold text-slate-700">SIMTELE-RISK · Semana 3 (Entrega Final) · Métodos Numéricos</p>
+        <p class="m-0 font-semibold text-slate-700">SIMTELE-RISK · Métodos Numéricos</p>
         <p class="mt-1 mb-0">Participantes: Choque Sillo Ronald · Limachi Mamani Ronal · Quispe Chino Jose Luis · Velasquez Gonzales Juan Pablo</p>
       </div>
-      <p class="m-0 sm:text-right">Todos los parámetros de simulación son supuestos académicos y no describen fallas reales.</p>
     </footer>
   </main>
 
