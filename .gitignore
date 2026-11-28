@@ -1,5 +1,6 @@
 # Herramientas y dependencias
 .agents
+.taste-skill
 skills-lock.json
 openspec
 .wrangler
